@@ -177,6 +177,17 @@ describe('release.yml', () => {
     }
   });
 
+  test('the bump request runs after publishing, with no checkout, no permissions and no npm environment', () => {
+    const bump = wf.jobs['request-bump'] as Job;
+    expect(bump.needs).toBe('publish');
+    expect(bump.if).toContain('!github.event.repository.private');
+    expect(bump.if).toContain('vars.RELEASE_DISPATCH_REPOSITORY');
+    expect(bump.permissions).toEqual({});
+    expect(bump.environment).toBeUndefined();
+    expect(bump.steps.some((s) => s.uses?.startsWith('actions/checkout@'))).toBe(false);
+    expect(JSON.stringify(bump)).not.toContain('NPM_TOKEN');
+  });
+
   test('the packed list is a tab-separated file the publish job reads', () => {
     const pack = build.steps.find((s) => s.name === 'Pack');
     expect(pack?.run).toContain('node scripts/pack.ts');
