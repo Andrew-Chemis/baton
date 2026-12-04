@@ -21,11 +21,18 @@ ignoring the comment you left on it. Baton gives agents a protocol and gives you
   take it over; the takeover is recorded.
 - **Humans steer by moving and commenting.** Those become events the agent must acknowledge before it can pass the card to
   review. A card moved back to an earlier column is marked reopened.
-- **Many projects, one dashboard.** Register a project once with its repos; the dashboard shows which projects need a person.
+- **Many projects, one overview.** Register a project once with its repos. The home page shows how far each project and the
+  whole board are, what waits on a person, which agents are working and what just happened.
+- **Everything is on the record.** Every take, pass, drop, move, comment and edit, every project, agent and token change, and
+  every write the board refused an agent is in one activity feed (`baton activity`, or the Activity page).
+- **Pull requests and issues, sorted by whose move they are.** `baton sync` gives the board a repo's open pull requests and
+  issues. The board says which pull requests need a person's approval, which can simply be merged and which are back with
+  their author, and ranks issues by priority. It never merges anything itself.
 
-| Dashboard                                         | Card drawer                                           | Phone, dark                                       |
-| ------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
-| ![Dashboard](docs/images/dashboard.png)           | ![Card drawer](docs/images/card-drawer.png)           | ![Phone](docs/images/board-phone.png)             |
+| Overview                                 | Pull requests                              | Issues                               |
+| ---------------------------------------- | ------------------------------------------ | ------------------------------------ |
+| ![Overview](docs/images/dashboard.png)   | ![Pull requests](docs/images/pulls.png)    | ![Issues](docs/images/issues.png)    |
+| ![Activity](docs/images/activity.png)    | ![Card drawer](docs/images/card-drawer.png) | ![Phone](docs/images/board-phone.png) |
 
 ## How it works
 
@@ -83,6 +90,7 @@ npx --yes @andrewchemis/baton-cli@latest take payments-retry
 npx --yes @andrewchemis/baton-cli@latest check payments-retry   # human comments since you last looked
 npx --yes @andrewchemis/baton-cli@latest ack payments-retry
 npx --yes @andrewchemis/baton-cli@latest pass --comment "Retries refunds five times; tested with the stub gateway."
+npx --yes @andrewchemis/baton-cli@latest sync           # after opening a pull request: tell the board about it
 ```
 
 Every command prints JSON, and a refusal's `message` says what to do next. [docs/agents.md](docs/agents.md) covers tokens,

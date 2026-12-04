@@ -9,6 +9,17 @@ export const COLUMN_LABEL: Record<Column, string> = {
   blocked: 'Blocked',
 };
 
+/** Left to right in a progress bar: finished work first, so the bar fills from the left; Blocked sits apart at the end. */
+export const PROGRESS_ORDER: readonly Column[] = ['done', 'in_review', 'in_progress', 'ready', 'backlog', 'blocked'];
+
+/** A person is known to the board by their email; the part before the @ is enough on screen. */
+export const shortName = (id: string): string => (id.includes('@') ? (id.split('@')[0] as string) : id);
+
+export const cardHref = (projectId: string, cardId: string): string =>
+  `/p/${encodeURIComponent(projectId)}?card=${encodeURIComponent(cardId)}`;
+
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
 /** "just now", "5m ago", "3h ago", "2d ago". */
 export function ago(then: number, now = Date.now()): string {
   const seconds = Math.max(0, Math.round((now - then) / 1000));

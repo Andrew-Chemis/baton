@@ -1,6 +1,14 @@
 // The wire types come from the service, which owns them; the web app imports them as types and the column list as a value.
 export type {
+  ActivityView,
   AgentView,
+  GithubView,
+  IssueView,
+  LinkedCard,
+  OverviewView,
+  Priority,
+  PullVerdict,
+  PullView,
   ApiErrorBody,
   CardEdit,
   CardView,

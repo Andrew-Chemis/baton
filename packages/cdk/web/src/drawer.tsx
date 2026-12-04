@@ -3,8 +3,10 @@ import { ClaimedIcon } from './icons.tsx';
 import { api } from './api.ts';
 import { CardBadges } from './badges.tsx';
 import { ErrorNote } from './error-note.tsx';
+import { describeEvent, Who } from './events.tsx';
+import { PullChip } from './github.tsx';
 import { useAction, usePoll } from './hooks.ts';
-import { COLUMNS, type CardEdit, type CardView, type EventView } from './types.ts';
+import { COLUMNS, type CardView, type EventView, type PullView } from './types.ts';
 import { ago, COLUMN_LABEL, span, when } from './util.ts';
 
 interface Detail {
@@ -12,47 +14,32 @@ interface Detail {
   events: EventView[];
 }
 
-function describeEvent(e: EventView): string {
-  switch (e.type) {
-    case 'created':
-      return 'created the card';
-    case 'edited': {
-      const p: CardEdit & { archived?: true } = e.payload;
-      return p.archived
-        ? 'archived the card'
-        : `edited ${
-            Object.keys(p)
-              .filter((k) => k !== 'archived')
-              .join(', ') || 'the card'
-          }`;
-    }
-    case 'moved':
-      return `moved it from ${COLUMN_LABEL[e.payload.from] ?? e.payload.from} to ${COLUMN_LABEL[e.payload.to] ?? e.payload.to}`;
-    case 'commented':
-      return 'commented';
-    case 'claimed':
-      return `took it on ${e.payload.branch ?? 'a branch'} in ${e.payload.worktree ?? 'a worktree'}`;
-    case 'taken_over':
-      return `took it over from ${e.payload.previous?.agentId ?? 'another agent'} (${e.payload.previous?.branch ?? '?'})`;
-    case 'released': {
-      const { reason, to } = e.payload;
-      return `released it: ${(reason ?? '').replace(/_/g, ' ')}${to ? `, moved to ${COLUMN_LABEL[to] ?? to}` : ''}`;
-    }
-    default:
-      // A kind a newer board adds still gets a line.
-      return (e as EventView).type;
+/** Every event of a card, a page at a time, so a long history is whole. */
+async function allEvents(cardPath: string): Promise<EventView[]> {
+  const events: EventView[] = [];
+  for (let since = 0, pages = 0; pages < 10; pages++) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each page starts where the previous one ended
+    const page = await api.get<{ events: EventView[]; seq: number; more: boolean }>(
+      `${cardPath}/events${since ? `?since=${since}` : ''}`,
+    );
+    events.push(...page.events);
+    if (!page.more) break;
+    since = page.seq;
   }
+  return events;
 }
 
-export function Drawer(props: { cardId: string; onClose: () => void; onChanged: () => void }) {
+export function Drawer(props: {
+  cardId: string;
+  onClose: () => void;
+  onChanged: () => void;
+  pull?: PullView | undefined;
+}) {
   const { cardId } = props;
   // The id comes from the address bar, so it goes into the request path escaped.
   const cardPath = `/cards/${encodeURIComponent(cardId)}`;
   const detail = usePoll<Detail>(async () => {
-    const [{ card }, { events }] = await Promise.all([
-      api.get<{ card: CardView }>(cardPath),
-      api.get<{ events: EventView[] }>(`${cardPath}/events`),
-    ]);
+    const [{ card }, events] = await Promise.all([api.get<{ card: CardView }>(cardPath), allEvents(cardPath)]);
     return { card, events };
   }, cardId);
   const card = detail.data?.card;
@@ -90,16 +77,20 @@ export function Drawer(props: { cardId: string; onClose: () => void; onChanged: 
         {card ? (
           <div class="drawer-body">
             <CardBadges card={card} now={Date.now()} />
-            <Facts card={card} />
-            <EditForm key={`${card.id}:${card.seq}`} card={card} onSaved={changed} />
+            {card.body ? <p class="card-body">{card.body}</p> : null}
+            <Facts card={card} pull={props.pull} />
             <MoveArchive card={card} onChanged={changed} />
+            <details class="edit-fold">
+              <summary>Edit title and details</summary>
+              <EditForm key={`${card.id}:${card.seq}`} card={card} onSaved={changed} />
+            </details>
             <h3>Activity</h3>
             <CommentBox cardId={card.id} onPosted={changed} />
             <ol class="events">
               {events.toReversed().map((e) => (
                 <li key={e.seq} class={`event by-${e.actor.kind} ${e.type}`}>
                   <div class="event-head">
-                    <strong>{e.actor.id}</strong> {describeEvent(e)}
+                    <Who actor={e.actor} /> {describeEvent(e)}
                     <time dateTime={new Date(e.at).toISOString()} title={when(e.at)}>
                       {ago(e.at)}
                     </time>
@@ -119,7 +110,7 @@ export function Drawer(props: { cardId: string; onClose: () => void; onChanged: 
   );
 }
 
-function Facts({ card }: { card: CardView }) {
+function Facts({ card, pull }: { card: CardView; pull?: PullView | undefined }) {
   const claim = card.claim;
   const last = card.lastClaim;
   return (
@@ -134,6 +125,14 @@ function Facts({ card }: { card: CardView }) {
       ) : null}
       <dt>Column</dt>
       <dd>{COLUMN_LABEL[card.column]}</dd>
+      {pull ? (
+        <>
+          <dt>Pull request</dt>
+          <dd>
+            <PullChip pull={pull} /> <span class="muted">{pull.reasons.join(' · ')}</span>
+          </dd>
+        </>
+      ) : null}
       {claim ? (
         <>
           <dt>{card.state === 'stale' ? 'Last held by' : 'Held by'}</dt>

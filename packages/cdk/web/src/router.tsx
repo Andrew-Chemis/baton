@@ -28,11 +28,17 @@ export function navigate(to: string, replace = false): void {
   listeners.forEach((l) => l());
 }
 
-export function Link(props: { href: string; class?: string; children: ComponentChildren }): JSX.Element {
+export function Link(props: {
+  href: string;
+  class?: string;
+  'data-project'?: string;
+  children: ComponentChildren;
+}): JSX.Element {
   return (
     <a
       href={props.href}
       class={props.class}
+      data-project={props['data-project']}
       onClick={(event) => {
         if (
           event.defaultPrevented ||

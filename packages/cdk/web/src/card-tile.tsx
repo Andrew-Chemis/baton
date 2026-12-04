@@ -1,6 +1,8 @@
 import { CardBadges } from './badges.tsx';
 import { GripIcon } from './icons.tsx';
-import type { CardView } from './types.ts';
+import { PullChip } from './github.tsx';
+import type { CardView, PullView } from './types.ts';
+import { ago, when } from './util.ts';
 
 const repoName = (repo: string): string => repo.split('/').at(-1) ?? repo;
 const slugOf = (card: CardView): string | null => (card.key ? (card.key.split('/').at(-1) ?? null) : null);
@@ -11,6 +13,8 @@ interface TileProps {
   card: CardView;
   now: number;
   showRepo: boolean;
+  /** The open pull request on this card's branch, when a sync has reported one. */
+  pull?: PullView | undefined;
   dragging?: boolean;
   ghost?: boolean;
   onOpen?: () => void;
@@ -23,6 +27,7 @@ interface TileProps {
 export function CardTile(props: TileProps) {
   const { card } = props;
   const slug = slugOf(card);
+  const claim = card.state === 'claimed' ? card.claim : null;
   const label = [
     card.title,
     card.state === 'unclaimed' ? '' : card.state,
@@ -65,6 +70,15 @@ export function CardTile(props: TileProps) {
         </div>
       ) : null}
       <CardBadges card={card} now={props.now} />
+      <div class="card-foot">
+        {props.pull && !props.ghost ? <PullChip pull={props.pull} /> : null}
+        <span class="grow" />
+        {claim ? (
+          <span title={`Last heartbeat ${when(claim.heartbeatAt)}`}>heard {ago(claim.heartbeatAt, props.now)}</span>
+        ) : (
+          <span title={`Last change ${when(card.updatedAt)}`}>{ago(card.updatedAt, props.now)}</span>
+        )}
+      </div>
     </div>
   );
 }

@@ -44,7 +44,10 @@ flowchart LR
 | Project name  | `PNAME#<name key>`     | `META`      | (uniqueness guard)                                             |
 | Repo map      | `REPO#<owner/name>`    | `META`      | (one repo, one project)                                        |
 | Card          | `CARD#<id>`            | `META`      | GSI1 `BOARD#<project>` by column and position; GSI2 `REPO#<repo>`; GSI3 `ATTN#<agent>` when its agent has unread events |
-| Event         | `CARD#<id>`            | `EVT#<seq>` | (read in order after `since`)                                   |
+| Event         | `CARD#<id>`            | `EVT#<seq>` | GSI1 `FEED#<project>` and GSI2 `FEED`, by time: the activity feed |
+| Board event   | `ACT#<id>`             | `META`      | The same two feed partitions: project, agent and token changes, refusals, syncs |
+| Pull, issue   | `GH#<owner/name>`      | `PR#<n>`, `ISSUE#<n>` | GSI1 `GITHUB` by project: what the last sync of the repo reported |
+| Sync record   | `GH#<owner/name>`      | `SYNC`      | (when the repo was last synced, and by whom)                     |
 | Card key      | `KEY#<repo/slug>`      | `META`      | (dedupes `create --key`)                                        |
 | Agent, tokens | `AGENT#<id>`           | `META`, `TOK#<id>` | GSI1 `AGENTS`                                             |
 | Token lookup  | `TOKEN#<sha256>`       | `META`      | (the authorizer's one read; TTL after expiry)                    |
@@ -89,6 +92,39 @@ A person's move, edit or comment is an event with a sequence number. The card ke
 `ackedSeq`; when the first is ahead, the card is unread and in that agent's attention index. An agent cannot pass a card to
 review or done while it is unread (`unacked_comments`), so it has to read what changed and acknowledge the sequence it read.
 A person moving a card backward marks it `reopened` until an agent claims it again.
+
+## The activity feed
+
+Every card event carries its project, its card's key and title, and two index keys, so one query reads a project's history
+and another the whole board's, newest first, without touching the cards. What is not about a card (a project registered or
+changed, an agent or token made or removed, a sync that changed something) is a board event in the same partitions, written
+in the transaction that makes the change. A write the board refuses an agent with 409 (`claim_held`, `not_holder`,
+`unacked_comments`, `seq_ahead`) is recorded too, best-effort after the refusal, so a person sees agents colliding without
+reading logs. Heartbeats are not in the feed: one a minute per claim would bury it, and the claim already shows the last one.
+
+## Pull requests and issues
+
+The board holds no GitHub credential and calls GitHub never. `baton sync` reads a repo's open pull requests and issues with
+the caller's own `gh` or `GITHUB_TOKEN` and posts them as one snapshot, which replaces what the board held for that repo
+(a priority a person set on the board survives). A workflow that runs it on pull request, review, check and issue events
+keeps the board current; [agents.md](agents.md) has one.
+
+Where a pull request stands is worked out at read time from the snapshot, first match wins:
+
+| Standing            | When                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `draft`             | it is a draft                                                                                    |
+| `conflicts`         | it does not merge cleanly                                                                        |
+| `checks_failing`    | a check failed                                                                                   |
+| `changes_requested` | a reviewer asked for changes                                                                     |
+| `checks_pending`    | checks are still running                                                                         |
+| `ready_to_merge`    | approved (and not labelled for a human); or labelled `automerge`; or it touches only docs, lockfiles and, from a bot, manifests |
+| `needs_approval`    | everything else: it touches a sensitive path (workflows, IAM, infra, auth, migrations, secrets), carries a human-review label, its approval predates the last push, it is over 400 changed lines, or it changes code nobody has approved |
+
+The rule is in `service/github-model.ts`, pure and tested. The board only advises: merging stays on GitHub, under whatever
+branch protection the repo has. A pull request joins the card whose claim is, or last was, on its branch; an issue joins the
+card keyed `issue-<number>` or linking it. Issue priority is P0 to P3 from its labels, else high for a security issue,
+medium for a bug and low otherwise, unless a person set it on the board.
 
 ## Data migrations
 

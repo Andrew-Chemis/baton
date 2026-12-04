@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
+import { ActivityFeed } from './activity.tsx';
 import { comparePos } from '../../service/rank.ts';
 import { api, messageOf } from './api.ts';
 import { CardTile, type TilePointerEvent } from './card-tile.tsx';
@@ -8,9 +9,10 @@ import { positionAt, useCardDrag, type Drag } from './dnd.ts';
 import { ErrorNote } from './error-note.tsx';
 import { useAction, usePoll } from './hooks.ts';
 import { Link, navigate, type Route } from './router.tsx';
+import { ProgressBar, ProgressLegend, type ColumnCounts, emptyColumns } from './progress.tsx';
 import { ProjectSettings } from './settings.tsx';
 import { notify } from './toast.tsx';
-import { COLUMNS, type CardView, type Column, type ProjectView } from './types.ts';
+import { COLUMNS, type CardView, type Column, type GithubView, type ProjectView, type PullView } from './types.ts';
 import { COLUMN_LABEL } from './util.ts';
 
 interface Pending {
@@ -26,7 +28,7 @@ export function Board(props: { projectId: string; route: Route }) {
   const repoFilter = route.query.get('repo') ?? '';
   const openId = route.query.get('card');
   const [archived, setArchived] = useState(false);
-  const [panel, setPanel] = useState<'new' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<'new' | 'settings' | 'activity' | null>(null);
   const [pending, setPending] = useState<Record<string, Pending>>({});
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -37,6 +39,16 @@ export function Board(props: { projectId: string; route: Route }) {
       api.get<{ cards: CardView[] }>(`/cards?project=${encodeURIComponent(projectId)}${archived ? '&archived=1' : ''}`),
     `${projectId}:${archived}`,
   );
+  const github = usePoll(
+    () => api.get<GithubView>(`/github?project=${encodeURIComponent(projectId)}`),
+    `github:${projectId}`,
+    30_000,
+  );
+  const pullOf = useMemo(() => {
+    const map = new Map<string, PullView>();
+    for (const pull of github.data?.pulls ?? []) if (pull.card && !map.has(pull.card.id)) map.set(pull.card.id, pull);
+    return map;
+  }, [github.data]);
   const project = projects.data?.projects.find((p) => p.id === projectId);
   const now = Date.now();
   // Cards and project move together: after a change, both are read again. The cards come back first.
@@ -104,12 +116,17 @@ export function Board(props: { projectId: string; route: Route }) {
   }
 
   const counts = cards.data ? tally(cards.data.cards) : undefined;
+  let byColumn: ColumnCounts | undefined;
+  if (cards.data) {
+    byColumn = emptyColumns();
+    for (const c of cards.data.cards) if (!c.archived) byColumn[c.column] += 1;
+  }
   return (
     <main class="page board-page">
       <div class="board-head">
         <div class="board-title">
           <Link href="/" class="crumb">
-            Projects
+            Overview
           </Link>
           <h1>{project?.name ?? '…'}</h1>
         </div>
@@ -150,6 +167,13 @@ export function Board(props: { projectId: string; route: Route }) {
           </button>
           <button
             type="button"
+            onClick={() => setPanel(panel === 'activity' ? null : 'activity')}
+            aria-expanded={panel === 'activity'}
+          >
+            Activity
+          </button>
+          <button
+            type="button"
             onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
             aria-expanded={panel === 'settings'}
           >
@@ -172,7 +196,31 @@ export function Board(props: { projectId: string; route: Route }) {
         <ProjectSettings project={project} onChanged={() => void reloadAll()} />
       ) : null}
 
+      {panel === 'activity' ? (
+        <section class="panel project-activity" aria-label="Project activity">
+          <h2>Activity in {project?.name ?? 'this project'}</h2>
+          <ActivityFeed projectId={projectId} />
+        </section>
+      ) : null}
+
       <ErrorNote text={cards.error} />
+
+      {byColumn ? (
+        <div class="board-progress">
+          <ProgressBar columns={byColumn} label={`${project?.name ?? 'Project'} progress`} />
+          <ProgressLegend columns={byColumn} />
+          {(github.data?.pulls.length ?? 0) + (github.data?.issues.length ?? 0) > 0 ? (
+            <span class="board-github">
+              <Link href={`/pulls?project=${encodeURIComponent(projectId)}`}>
+                {github.data?.pulls.length ?? 0} open pull requests
+              </Link>
+              <Link href={`/issues?project=${encodeURIComponent(projectId)}`}>
+                {github.data?.issues.length ?? 0} open issues
+              </Link>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div class="columns" ref={scroller} data-dragging={drag ? 'true' : undefined}>
         {columns.map(([col, list]) => (
@@ -192,6 +240,7 @@ export function Board(props: { projectId: string; route: Route }) {
               drag={drag}
               now={now}
               showRepo={showRepo}
+              pullOf={pullOf}
               onOpen={(card) => {
                 if (!wasDrag()) setQuery({ card: card.id });
               }}
@@ -218,6 +267,7 @@ export function Board(props: { projectId: string; route: Route }) {
           cardId={openId}
           onClose={() => setQuery({ card: null })}
           onChanged={() => void reloadAll()}
+          pull={pullOf.get(openId)}
         />
       ) : null}
     </main>
@@ -231,6 +281,7 @@ function ColumnCards(props: {
   drag: Drag | null;
   now: number;
   showRepo: boolean;
+  pullOf: Map<string, PullView>;
   onOpen: (card: CardView) => void;
   tileEvents: (card: CardView) => {
     onPointerDown: (event: TilePointerEvent) => void;
@@ -251,6 +302,7 @@ function ColumnCards(props: {
         card={card}
         now={props.now}
         showRepo={props.showRepo}
+        pull={props.pullOf.get(card.id)}
         dragging={drag?.card.id === card.id}
         onOpen={() => props.onOpen(card)}
         {...props.tileEvents(card)}

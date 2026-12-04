@@ -142,6 +142,114 @@ export async function seedDemo(
   await card('acme/docs', 'Getting started guide', 'getting-started', 'backlog');
   const search = await card('acme/docs', 'Search across versions', 'search', 'ready');
   await claim(nova, 'acme/docs', search.id, 'feat/search', '/home/dev/docs');
+
+  // Finished work, so the progress bars have something to show.
+  for (const [repo, title, key] of [
+    ['acme/payments-api', 'Charge creation endpoint', 'charges'],
+    ['acme/payments-api', 'Refund endpoint', 'refunds'],
+    ['acme/payments-web', 'Checkout page', 'checkout'],
+    ['acme/payments-web', 'Saved cards list', 'saved-cards'],
+    ['acme/mobile', 'Sign-in screen', 'sign-in'],
+    ['acme/docs', 'API reference layout', 'api-reference'],
+    ['acme/docs', 'Versioned URLs', 'versioned-urls'],
+  ] as const) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- in order, so the demo's history reads the same every time
+    const finished = await card(repo, title, key, 'in_review');
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await must(human('POST', `/cards/${finished.id}/move`, { to: 'done' }));
+  }
+
+  // A refusal: nova tries a card orion holds.
+  await nova('POST', `/cards/${checkout.id}/claim`, {
+    repo: 'acme/payments-web',
+    worktree: '/home/dev/payments-web-2',
+    branch: 'feat/checkout-again',
+    session: 'demo-session',
+  });
+
+  // What `baton sync` reports from GitHub: pull requests in every standing, and issues to rank.
+  const at = Date.now();
+  const pull = (number: number, title: string, headRef: string, over: Record<string, unknown> = {}) => ({
+    number,
+    title,
+    url: `https://github.com/acme/payments-api/pull/${number}`,
+    author: 'nova-bot',
+    authorIsBot: false,
+    draft: false,
+    headRef,
+    baseRef: 'main',
+    labels: [],
+    additions: 120,
+    deletions: 14,
+    changedFiles: 5,
+    files: ['src/charges.ts', 'test/charges.test.ts'],
+    filesTruncated: false,
+    checks: 'passing',
+    failingChecks: [],
+    review: 'none',
+    reviewers: [],
+    mergeable: 'clean',
+    createdAt: at - 5 * 60 * MINUTE,
+    updatedAt: at - 50 * MINUTE,
+    ...over,
+  });
+  const issue = (number: number, title: string, labels: string[], days: number, comments = 0) => ({
+    number,
+    title,
+    url: `https://github.com/acme/payments-api/issues/${number}`,
+    author: 'sam',
+    labels,
+    comments,
+    createdAt: at - days * 24 * 60 * MINUTE,
+    updatedAt: at - 3 * 60 * MINUTE,
+  });
+  await must(
+    human('POST', '/github/sync', {
+      repo: 'acme/payments-api',
+      pulls: [
+        pull(212, 'Audit log retention per account', 'feat/audit-retention', {
+          additions: 342,
+          deletions: 51,
+          changedFiles: 11,
+          files: ['src/audit/retention.ts', 'infra/iam/audit-role.ts', 'test/audit.test.ts'],
+        }),
+        pull(214, 'Round invoice totals half-even', 'fix/invoice-rounding', {
+          review: 'approved',
+          reviewers: ['sam'],
+          additions: 38,
+          deletions: 9,
+          changedFiles: 2,
+        }),
+        pull(215, 'Bump aws-sdk to 3.990.0', 'deps/aws-sdk', {
+          author: 'dependabot[bot]',
+          authorIsBot: true,
+          additions: 24,
+          deletions: 24,
+          changedFiles: 2,
+          files: ['package.json', 'pnpm-lock.yaml'],
+        }),
+        pull(216, 'Idempotency keys on charge creation', 'feat/idempotent-charges', {
+          checks: 'pending',
+          updatedAt: at - 6 * MINUTE,
+        }),
+        pull(209, 'Ledger export to CSV', 'feat/ledger-csv', {
+          checks: 'failing',
+          failingChecks: ['test', 'lint'],
+          updatedAt: at - 26 * MINUTE,
+        }),
+        pull(203, 'Verify webhook signatures', 'feat/webhook-sigs', { draft: true, updatedAt: at - 41 * MINUTE }),
+      ],
+      issues: [
+        issue(198, 'Refunds over 10,000 are sent twice', ['bug', 'P0'], 2, 7),
+        issue(187, 'Webhook endpoint accepts unsigned payloads', ['security'], 9, 3),
+        issue(201, 'Invoice PDF shows the wrong currency symbol', ['bug'], 1, 1),
+        issue(176, 'Charges list is slow past 10,000 rows', ['bug', 'performance'], 21, 4),
+        issue(190, 'Document the error codes', ['docs'], 6),
+        issue(183, 'Support SEPA direct debit', ['enhancement'], 14, 2),
+      ],
+    }),
+  );
+  await must(human('POST', '/github/priority', { repo: 'acme/payments-api', number: 183, priority: 1 }));
 }
 
 if (import.meta.main) {
