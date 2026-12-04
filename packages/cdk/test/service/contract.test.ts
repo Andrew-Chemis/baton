@@ -148,6 +148,51 @@ describe('real answers match the document', () => {
     await agent.patch(`/cards/${card.id}`, { links: ['https://example.test/spec'] });
     await agent.post(`/cards/${card.id}/comments`, { text: 'Starting with the gateway stub.' });
     await human.get(`/cards/${card.id}/events?since=1`);
+    await human.post('/github/sync', { repo: REPO, pulls: [], issues: [] });
+    await agent.post('/github/sync', {
+      repo: REPO,
+      pulls: [
+        {
+          number: 1,
+          title: 'A pull request',
+          url: 'https://github.com/acme/widgets/pull/1',
+          author: 'nova',
+          authorIsBot: false,
+          draft: false,
+          headRef: 'feature/one',
+          baseRef: 'main',
+          labels: [],
+          additions: 1,
+          deletions: 1,
+          changedFiles: 1,
+          files: ['src/a.ts'],
+          filesTruncated: false,
+          checks: 'passing',
+          failingChecks: [],
+          review: 'none',
+          reviewers: [],
+          mergeable: 'clean',
+          createdAt: 1,
+          updatedAt: 2,
+        },
+      ],
+      issues: [
+        {
+          number: 2,
+          title: 'An issue',
+          url: 'https://github.com/acme/widgets/issues/2',
+          author: 'sam',
+          labels: ['bug'],
+          comments: 0,
+          createdAt: 1,
+          updatedAt: 2,
+        },
+      ],
+    });
+    await human.post('/github/priority', { repo: REPO, number: 2, priority: 1 });
+    await agent.post('/github/priority', { repo: REPO, number: 2, priority: null });
+    await human.get('/github');
+    await agent.get(`/github?project=${s.projectId}`);
     await human.get('/overview');
     await agent.get('/overview');
     await agent.get('/activity?limit=5');

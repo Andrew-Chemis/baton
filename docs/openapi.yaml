@@ -42,6 +42,8 @@ tags:
   - name: cards
   - name: claims
     description: Agent-only. A claim is a lease on a card, renewed by heartbeats.
+  - name: github
+    description: Pull requests and issues as the last `baton sync` reported them. The board calls GitHub for nothing.
   - name: agents
     description: Admin-only. Agent identities and their tokens.
 
@@ -114,6 +116,113 @@ paths:
                 properties:
                   events: { type: array, items: { $ref: '#/components/schemas/Activity' } }
                   next: { type: [string, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
+
+  /github:
+    get:
+      tags: [github]
+      operationId: listGithub
+      servers: *both
+      summary: Synced pull requests and issues, for one project or all
+      description: |
+        What the last `baton sync` of each repo reported, with the board's reading of it: where each pull request stands
+        (`verdict`, with `reasons`) and how urgent each issue is. Pull requests come a person's move first, issues most
+        urgent first. The board calls GitHub for none of this and merges nothing.
+      parameters:
+        - { name: project, in: query, schema: { type: string }, description: Only this project's repos }
+      responses:
+        '200':
+          description: Pull requests, issues and when each repo was synced
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [repos, pulls, issues]
+                properties:
+                  repos:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [repo, projectId, syncedAt, by]
+                      properties:
+                        repo: { type: string }
+                        projectId: { type: string }
+                        syncedAt: { type: integer }
+                        by: { $ref: '#/components/schemas/Actor' }
+                  pulls: { type: array, items: { $ref: '#/components/schemas/Pull' } }
+                  issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /github/sync:
+    post:
+      tags: [github]
+      operationId: syncGithub
+      servers: *both
+      summary: Replace what the board knows of a repo's open pull requests and issues
+      description: |
+        A snapshot: a pull request or issue the board holds for the repo that the snapshot leaves out is taken as closed.
+        Safe to repeat. A priority set on the board survives. `baton sync` builds the body from GitHub.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo, pulls, issues]
+              properties:
+                repo: { type: string }
+                pulls: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/PullInput' } }
+                issues: { type: array, maxItems: 300, items: { $ref: '#/components/schemas/IssueInput' } }
+      responses:
+        '200':
+          description: What the sync changed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [repo, projectId, syncedAt, pulls, issues, opened, closed]
+                properties:
+                  repo: { type: string }
+                  projectId: { type: string }
+                  syncedAt: { type: integer }
+                  pulls: { type: integer }
+                  issues: { type: integer }
+                  opened: { $ref: '#/components/schemas/SyncNumbers' }
+                  closed: { $ref: '#/components/schemas/SyncNumbers' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /github/priority:
+    post:
+      tags: [github]
+      operationId: prioritizeIssue
+      servers: *both
+      summary: Set an issue's priority on the board, or hand it back to its labels
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo, number, priority]
+              properties:
+                repo: { type: string }
+                number: { type: integer, minimum: 1 }
+                priority: { type: [integer, 'null'], enum: [0, 1, 2, 3, null] }
+      responses:
+        '200':
+          description: The issue as the board now ranks it
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [issue]
+                properties:
+                  issue: { $ref: '#/components/schemas/Issue' }
         default: { $ref: '#/components/responses/Error' }
 
   /projects:
@@ -869,6 +978,8 @@ components:
             - token_issued
             - token_revoked
             - refused
+            - github_synced
+            - issue_prioritized
         payload: { type: object }
         projectId: { type: [string, 'null'] }
         card:
@@ -882,6 +993,126 @@ components:
                 key: { type: [string, 'null'] }
                 title: { type: string }
             - { type: 'null' }
+
+    SyncNumbers:
+      type: object
+      additionalProperties: false
+      required: [pulls, issues]
+      properties:
+        pulls: { type: array, items: { type: integer } }
+        issues: { type: array, items: { type: integer } }
+
+    LinkedCard:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, key, title, column]
+          properties:
+            id: { type: string }
+            key: { type: [string, 'null'] }
+            title: { type: string }
+            column: { $ref: '#/components/schemas/Column' }
+        - { type: 'null' }
+
+    PullInput:
+      type: object
+      required:
+        - number
+        - title
+        - url
+        - author
+        - authorIsBot
+        - draft
+        - headRef
+        - baseRef
+        - labels
+        - additions
+        - deletions
+        - changedFiles
+        - files
+        - filesTruncated
+        - checks
+        - failingChecks
+        - review
+        - reviewers
+        - mergeable
+        - createdAt
+        - updatedAt
+      properties:
+        number: { type: integer, minimum: 1 }
+        title: { type: string }
+        url: { type: string }
+        author: { type: string }
+        authorIsBot: { type: boolean }
+        draft: { type: boolean }
+        headRef: { type: string }
+        baseRef: { type: string }
+        labels: { type: array, items: { type: string } }
+        additions: { type: integer }
+        deletions: { type: integer }
+        changedFiles: { type: integer }
+        files: { type: array, maxItems: 60, items: { type: string }, description: Changed paths }
+        filesTruncated: { type: boolean, description: There were more changed paths than `files` holds }
+        checks: { type: string, enum: [passing, failing, pending, none] }
+        failingChecks: { type: array, items: { type: string } }
+        review:
+          type: string
+          enum: [approved, approved_stale, changes_requested, none]
+          description: '`approved_stale` is an approval given before the last push'
+        reviewers: { type: array, items: { type: string } }
+        mergeable: { type: string, enum: [clean, conflicts, unknown] }
+        createdAt: { type: integer }
+        updatedAt: { type: integer }
+
+    Pull:
+      allOf:
+        - { $ref: '#/components/schemas/PullInput' }
+        - type: object
+          required: [repo, projectId, verdict, reasons, card]
+          properties:
+            repo: { type: string }
+            projectId: { type: string }
+            verdict:
+              type: string
+              description: |
+                `needs_approval` and `ready_to_merge` are a person's move, `checks_pending` nobody's, the rest the
+                author's.
+              enum:
+                - ready_to_merge
+                - needs_approval
+                - checks_pending
+                - checks_failing
+                - changes_requested
+                - conflicts
+                - draft
+            reasons: { type: array, items: { type: string } }
+            card: { $ref: '#/components/schemas/LinkedCard' }
+
+    IssueInput:
+      type: object
+      required: [number, title, url, author, labels, comments, createdAt, updatedAt]
+      properties:
+        number: { type: integer, minimum: 1 }
+        title: { type: string }
+        url: { type: string }
+        author: { type: string }
+        labels: { type: array, items: { type: string } }
+        comments: { type: integer }
+        createdAt: { type: integer }
+        updatedAt: { type: integer }
+
+    Issue:
+      allOf:
+        - { $ref: '#/components/schemas/IssueInput' }
+        - type: object
+          required: [repo, projectId, bug, priority, priorityFrom, card]
+          properties:
+            repo: { type: string }
+            projectId: { type: string }
+            bug: { type: boolean }
+            priority: { type: integer, enum: [0, 1, 2, 3], description: '0 urgent, 1 high, 2 medium, 3 low' }
+            priorityFrom: { type: string, enum: [board, label, default] }
+            card: { $ref: '#/components/schemas/LinkedCard' }
 
     ProjectCounts:
       type: object

@@ -1,5 +1,14 @@
 // What is stored. The wire shapes live in api-types.ts; card-model.ts turns one into the other.
-import type { Actor, BoardEventType, Column, EventType, LastClaimView } from './api-types.ts';
+import type {
+  Actor,
+  BoardEventType,
+  Column,
+  EventType,
+  IssueInput,
+  LastClaimView,
+  Priority,
+  PullInput,
+} from './api-types.ts';
 
 export interface ClaimItem {
   agentId: string;
@@ -150,4 +159,29 @@ export interface IdempotencyItem {
   body: string;
   expiresAt: number;
   ttl: number;
+}
+
+interface GithubKeys {
+  PK: string;
+  SK: string;
+  GSI1PK: string;
+  GSI1SK: string;
+  repo: string;
+  projectId: string;
+}
+
+export interface PullItem extends GithubKeys, PullInput {
+  type: 'gh-pull';
+}
+
+export interface IssueItem extends GithubKeys, IssueInput {
+  type: 'gh-issue';
+  /** Set on the board; a sync never changes it. */
+  priorityOverride?: Priority | undefined;
+}
+
+export interface GithubSyncItem extends GithubKeys {
+  type: 'gh-sync';
+  syncedAt: number;
+  by: Actor;
 }

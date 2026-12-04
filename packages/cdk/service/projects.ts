@@ -88,7 +88,7 @@ function foldCounts(cards: CardItem[], now: number): ProjectCounts {
   return counts;
 }
 
-const boardCards = (deps: Deps, projectId: string) =>
+export const boardCards = (deps: Deps, projectId: string) =>
   queryAll<CardItem>(deps, {
     IndexName: GSI1.name,
     KeyConditionExpression: '#pk = :pk',

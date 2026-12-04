@@ -156,7 +156,7 @@ describe('the card verbs', () => {
     expect(none.error.code).toBe('no_card');
   });
 
-  test('drop releases in place with a reason, and rejects session_ended', async () => {
+  test('drop releases with a reason (blocked goes to Blocked), and rejects session_ended', async () => {
     const second = await w.baton(['create', 'Add dark mode', '--key', 'dark-mode', '--column', 'ready'], {
       cwd: checkout,
     });
@@ -169,7 +169,7 @@ describe('the card verbs', () => {
       cwd: checkout,
     });
     expect(dropped.code).toBe(0);
-    expect(dropped.json.card).toMatchObject({ column: 'in_progress', claim: null, state: 'unowned' });
+    expect(dropped.json.card).toMatchObject({ column: 'blocked', claim: null, state: 'unclaimed' });
     expect(dropped.json.card.lastClaim.reason).toBe('blocked');
   });
 

@@ -11,6 +11,7 @@ import { createAgent, createToken, deleteAgent, listAgents, revokeToken, verifyT
 import { timingOf } from './config.ts';
 import { archiveCard, commentCard, createCard, getCard, listCards, listEvents, patchCard } from './cards.ts';
 import { ackCard, claimCard, heartbeatCard, moveCard, releaseCard } from './claims.ts';
+import { listGithub, prioritizeIssue, syncGithub } from './github.ts';
 import { idempotencyOf, type Reply, type RequestCtx } from './engine.ts';
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from './errors.ts';
 import { archiveProject, listProjects, overview, patchProject, registerProject } from './projects.ts';
@@ -123,6 +124,12 @@ const ROUTES: Route[] = [
       }),
     ),
   ),
+
+  route('GET', '/github', 'both', async ({ deps, query }) =>
+    ok(await listGithub(deps, { project: query.get('project') ?? undefined })),
+  ),
+  route('POST', '/github/sync', 'both', ({ deps, ctx, body }) => syncGithub(deps, ctx, body)),
+  route('POST', '/github/priority', 'both', ({ deps, ctx, body }) => prioritizeIssue(deps, ctx, body)),
 
   route('GET', '/agents', 'admin', async ({ deps }) => ok(await listAgents(deps))),
   route('POST', '/agents', 'admin', ({ deps, ctx, body }) => createAgent(deps, ctx, body)),

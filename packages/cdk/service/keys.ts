@@ -38,3 +38,12 @@ export const feedPartition = (projectId: string) => `FEED#${projectId}`;
 /** Sorts by time; `id` keeps two events of one millisecond apart. */
 export const feedSort = (at: number, id: string) => `${String(at).padStart(15, '0')}#${id}`;
 export const activityKey = (id: string) => ({ PK: `ACT#${id}`, SK: 'META' });
+
+/** What a repo's last GitHub sync left: one item per open pull request and issue, and the sync's own mark. */
+export const githubPartition = (repo: string) => `GH#${repo}`;
+const number8 = (n: number) => String(n).padStart(8, '0');
+export const pullSort = (number: number) => `PR#${number8(number)}`;
+export const issueSort = (number: number) => `ISSUE#${number8(number)}`;
+/** Every synced pull request and issue on the board, by project. */
+export const GITHUB_INDEX = 'GITHUB';
+export const githubIndexSort = (projectId: string, sort: string) => `${projectId}#${sort}`;
