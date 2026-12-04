@@ -31,3 +31,10 @@ export const repoPartition = (repo: string) => `REPO#${repo}`;
  */
 export const archivedPartition = (partition: string) => `${partition}#ARCHIVED`;
 export const attentionPartition = (agentId: string) => `ATTN#${agentId}`;
+
+/** Every event on the board, newest last: the feed a person reads to see what the agents did. */
+export const FEED_ALL = 'FEED';
+export const feedPartition = (projectId: string) => `FEED#${projectId}`;
+/** Sorts by time; `id` keeps two events of one millisecond apart. */
+export const feedSort = (at: number, id: string) => `${String(at).padStart(15, '0')}#${id}`;
+export const activityKey = (id: string) => ({ PK: `ACT#${id}`, SK: 'META' });

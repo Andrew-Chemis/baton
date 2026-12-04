@@ -148,6 +148,10 @@ describe('real answers match the document', () => {
     await agent.patch(`/cards/${card.id}`, { links: ['https://example.test/spec'] });
     await agent.post(`/cards/${card.id}/comments`, { text: 'Starting with the gateway stub.' });
     await human.get(`/cards/${card.id}/events?since=1`);
+    await human.get('/overview');
+    await agent.get('/overview');
+    await agent.get('/activity?limit=5');
+    await human.get(`/activity?project=${s.projectId}`);
 
     await agent.post(`/cards/${card.id}/claim`, claimBody());
     await other.post(`/cards/${card.id}/claim`, claimBody({ worktree: '/elsewhere' }));

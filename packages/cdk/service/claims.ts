@@ -275,6 +275,11 @@ export async function ackCard(deps: Deps, ctx: RequestCtx, id: string, input: un
       );
     }
     if (seq <= card.ackedSeq) return { next: card, noop: true };
+    // The acknowledgement that clears what a person wrote is an event, so the person sees that it was read and when. One
+    // that clears nothing only moves the mark: an agent that checks and acknowledges in a loop must not grow the history.
+    if (hasUnacked(card) && seq >= card.lastHumanSeq) {
+      return withEvents(card, ctx.actor, now, [{ type: 'acked', payload: { seq } }], { ackedSeq: seq });
+    }
     return {
       next: { ...card, ackedSeq: seq, updatedAt: now },
       checkSeq: false,
@@ -310,7 +315,8 @@ export function releaseCard(deps: Deps, ctx: RequestCtx, id: string, input: unkn
   if (typeof reason !== 'string' || !(RELEASE_REASONS as readonly string[]).includes(reason)) {
     throw badRequest(`reason must be one of ${RELEASE_REASONS.join(', ')}.`);
   }
-  const to = body.to === undefined ? undefined : columnOf(body.to, 'to');
+  // A card dropped as blocked goes to Blocked unless the agent says where: left in its column it reads as abandoned.
+  const to = body.to === undefined ? (reason === 'blocked' ? 'blocked' : undefined) : columnOf(body.to, 'to');
   const comment = text(body.comment, 'comment', { max: 10_000, optional: true });
   return cardOp(deps, ctx, id, async (card, now) => {
     const claim = heldBy(card, now, me, 'release it');

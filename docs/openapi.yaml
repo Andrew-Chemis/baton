@@ -67,6 +67,55 @@ paths:
                   columns: { type: array, items: { $ref: '#/components/schemas/Column' } }
         default: { $ref: '#/components/responses/Error' }
 
+  /overview:
+    get:
+      tags: [board]
+      operationId: getOverview
+      servers: *both
+      summary: The home page in one read
+      responses:
+        '200':
+          description: |
+            Every live project with its counts, and the live cards worth a look: held (live or stale), unowned, in
+            review, blocked, reopened or unread, most recently updated first, without bodies.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [projects, cards]
+                properties:
+                  projects: { type: array, items: { $ref: '#/components/schemas/Project' } }
+                  cards: { type: array, items: { $ref: '#/components/schemas/Card' } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /activity:
+    get:
+      tags: [board]
+      operationId: listActivity
+      servers: *both
+      summary: The activity feed, newest first
+      description: |
+        Every card event and every board event (a project registered, changed or archived; an agent or token created or
+        removed; a write the board refused an agent), for one project or the whole board. Heartbeats are not events.
+      parameters:
+        - { name: project, in: query, schema: { type: string }, description: Only this project's activity }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: before, in: query, schema: { type: string }, description: The `next` of the page you already have }
+      responses:
+        '200':
+          description: A page of the feed. `next` is null on the last page.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [events, next]
+                properties:
+                  events: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+                  next: { type: [string, 'null'] }
+        default: { $ref: '#/components/responses/Error' }
+
   /projects:
     get:
       tags: [projects]
@@ -790,13 +839,54 @@ components:
         seq: { type: integer }
         at: { type: integer }
         actor: { $ref: '#/components/schemas/Actor' }
-        type: { type: string, enum: [created, edited, moved, commented, claimed, taken_over, released] }
+        type: { type: string, enum: [created, edited, moved, commented, claimed, taken_over, released, acked] }
         payload: { type: object }
+
+    Activity:
+      type: object
+      additionalProperties: false
+      required: [id, at, actor, type, payload, projectId, card]
+      properties:
+        id: { type: string, description: Unique in the feed }
+        at: { type: integer }
+        actor: { $ref: '#/components/schemas/Actor' }
+        type:
+          type: string
+          enum:
+            - created
+            - edited
+            - moved
+            - commented
+            - claimed
+            - taken_over
+            - released
+            - acked
+            - project_registered
+            - project_changed
+            - project_archived
+            - agent_created
+            - agent_deleted
+            - token_issued
+            - token_revoked
+            - refused
+        payload: { type: object }
+        projectId: { type: [string, 'null'] }
+        card:
+          description: The card as it was named when this happened; null for a board event about no card
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, key, title]
+              properties:
+                id: { type: string }
+                key: { type: [string, 'null'] }
+                title: { type: string }
+            - { type: 'null' }
 
     ProjectCounts:
       type: object
       additionalProperties: false
-      required: [total, claimed, stale, unowned, reopened, unread, inReview]
+      required: [total, claimed, stale, unowned, reopened, unread, inReview, columns, doneRecent]
       properties:
         total: { type: integer }
         claimed: { type: integer }
@@ -805,6 +895,19 @@ components:
         reopened: { type: integer }
         unread: { type: integer }
         inReview: { type: integer }
+        columns:
+          type: object
+          description: Live cards in each column
+          additionalProperties: false
+          required: [backlog, ready, in_progress, in_review, done, blocked]
+          properties:
+            backlog: { type: integer }
+            ready: { type: integer }
+            in_progress: { type: integer }
+            in_review: { type: integer }
+            done: { type: integer }
+            blocked: { type: integer }
+        doneRecent: { type: integer, description: Cards in Done touched within the past seven days }
 
     Project:
       type: object

@@ -7,8 +7,9 @@
 // card write derives its keys afresh (card-model.ts `keyed`).
 import { GetCommand, ScanCommand, UpdateCommand, type ScanCommandInput } from '@aws-sdk/lib-dynamodb';
 import { LATEST_SCHEMA } from '../src/schema-version.ts';
-import { keyed } from './card-model.ts';
-import type { CardItem } from './items.ts';
+import { feedFields, keyed } from './card-model.ts';
+import type { CardItem, EventItem } from './items.ts';
+import { cardKey } from './keys.ts';
 import type { Deps } from './store.ts';
 
 export const SCHEMA_KEY = { PK: 'SCHEMA', SK: 'META' } as const;
@@ -32,7 +33,7 @@ const LOCK_MS = 15 * 60 * 1000;
 async function scanAll(
   deps: Deps,
   input: Omit<ScanCommandInput, 'TableName'>,
-  each: (item: CardItem) => Promise<void>,
+  each: (item: Record<string, unknown>) => Promise<void>,
 ) {
   let startKey: Record<string, unknown> | undefined;
   do {
@@ -40,7 +41,7 @@ async function scanAll(
     const out = await deps.db.send(
       new ScanCommand({ ...input, TableName: deps.config.table, ...(startKey ? { ExclusiveStartKey: startKey } : {}) }),
     );
-    for (const item of (out.Items ?? []) as CardItem[]) {
+    for (const item of out.Items ?? []) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one conditional write at a time keeps the table's load flat
       await each(item);
     }
@@ -64,7 +65,8 @@ export async function rekeyCards(deps: Deps): Promise<{ scanned: number; changed
       ExpressionAttributeNames: { '#type': 'type' },
       ExpressionAttributeValues: { ':card': 'card' },
     },
-    async (card) => {
+    async (item) => {
+      const card = item as unknown as CardItem;
       scanned += 1;
       const target = keyed(card);
       const set = INDEX_ATTRIBUTES.filter((a) => target[a] !== undefined && target[a] !== card[a]);
@@ -106,9 +108,61 @@ export async function rekeyCards(deps: Deps): Promise<{ scanned: number; changed
   return { scanned, changed };
 }
 
+/**
+ * Puts every card event written before the activity feed into its project's feed and the board's. The card is read once per
+ * card; one that is gone leaves its events where they are.
+ */
+export async function feedEvents(deps: Deps): Promise<{ scanned: number; changed: number }> {
+  let scanned = 0;
+  let changed = 0;
+  const cards = new Map<string, Promise<CardItem | undefined>>();
+  const cardOf = (id: string) => {
+    let found = cards.get(id);
+    if (!found) {
+      found = deps.db
+        .send(new GetCommand({ TableName: deps.config.table, Key: cardKey(id), ConsistentRead: true }))
+        .then((out) => out.Item as CardItem | undefined);
+      cards.set(id, found);
+    }
+    return found;
+  };
+  await scanAll(
+    deps,
+    {
+      FilterExpression: '#type = :event AND attribute_not_exists(#feed)',
+      ExpressionAttributeNames: { '#type': 'type', '#feed': 'GSI2PK' },
+      ExpressionAttributeValues: { ':event': 'event' },
+    },
+    async (item) => {
+      const event = item as unknown as EventItem;
+      scanned += 1;
+      const card = await cardOf(event.cardId);
+      if (!card) return;
+      const fields = Object.entries(feedFields(card, event.at, event.seq)).filter(([, value]) => value !== undefined);
+      try {
+        await deps.db.send(
+          new UpdateCommand({
+            TableName: deps.config.table,
+            Key: { PK: event.PK, SK: event.SK },
+            UpdateExpression: `SET ${fields.map(([name]) => `#${name} = :${name}`).join(', ')}`,
+            ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(#GSI2PK)',
+            ExpressionAttributeNames: Object.fromEntries(fields.map(([name]) => [`#${name}`, name])),
+            ExpressionAttributeValues: Object.fromEntries(fields.map(([name, value]) => [`:${name}`, value])),
+          }),
+        );
+        changed += 1;
+      } catch (error) {
+        if (!isConditionFailure(error)) throw error;
+      }
+    },
+  );
+  return { scanned, changed };
+}
+
 /** In order. Append only: a released migration is never edited, so every table walks the same path. */
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'archived cards move to their own index partitions', run: rekeyCards },
+  { version: 2, name: 'card events join the activity feed', run: feedEvents },
 ];
 
 export { LATEST_SCHEMA };

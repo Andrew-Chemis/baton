@@ -52,7 +52,7 @@ describe('runMigrations', () => {
     const schema = await read(s.board.deps, SCHEMA_KEY);
     expect(schema).toMatchObject({
       version: LATEST_SCHEMA,
-      history: [expect.objectContaining({ version: 1, changed: 1 })],
+      history: [expect.objectContaining({ version: 1, changed: 1 }), expect.objectContaining({ version: 2 })],
     });
     expect(schema?.lockedUntil).toBeUndefined();
 

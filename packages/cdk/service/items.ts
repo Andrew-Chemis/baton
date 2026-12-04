@@ -1,5 +1,5 @@
 // What is stored. The wire shapes live in api-types.ts; card-model.ts turns one into the other.
-import type { Actor, Column, EventType, LastClaimView } from './api-types.ts';
+import type { Actor, BoardEventType, Column, EventType, LastClaimView } from './api-types.ts';
 
 export interface ClaimItem {
   agentId: string;
@@ -58,6 +58,36 @@ export interface EventItem {
   actor: Actor;
   eventType: EventType;
   payload: Record<string, unknown>;
+  /** Where the card was and what it was called when this happened, so a feed page is one query. */
+  projectId?: string | undefined;
+  cardKey?: string | undefined;
+  cardTitle?: string | undefined;
+  /** The project's feed. */
+  GSI1PK?: string | undefined;
+  GSI1SK?: string | undefined;
+  /** The whole board's feed. */
+  GSI2PK?: string | undefined;
+  GSI2SK?: string | undefined;
+}
+
+/** A board event that sits in no card's history: a project or agent change, or a write the board refused. */
+export interface ActivityItem {
+  PK: string;
+  SK: 'META';
+  type: 'activity';
+  id: string;
+  at: number;
+  actor: Actor;
+  eventType: BoardEventType;
+  payload: Record<string, unknown>;
+  projectId?: string | undefined;
+  cardId?: string | undefined;
+  cardKey?: string | undefined;
+  cardTitle?: string | undefined;
+  GSI1PK?: string | undefined;
+  GSI1SK?: string | undefined;
+  GSI2PK: string;
+  GSI2SK: string;
 }
 
 export interface ProjectItem {

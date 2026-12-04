@@ -4,15 +4,16 @@
 // /api/agent/* behind the bearer-token authorizer, so a route never has to accept both credentials. The checks here read what
 // the gateway attached to the request and refuse anything that is missing, so a mis-wired route fails closed.
 import { AGENT_PREFIX, HUMAN_PREFIX, MAX_BODY_BYTES } from '../src/schema.ts';
-import type { Actor, ActorKind } from './api-types.ts';
+import type { Actor, ActorKind, ApiErrorBody } from './api-types.ts';
 import { COLUMNS } from './api-types.ts';
+import { listActivity, recordRefusal } from './activity.ts';
 import { createAgent, createToken, deleteAgent, listAgents, revokeToken, verifyToken } from './agents.ts';
 import { timingOf } from './config.ts';
 import { archiveCard, commentCard, createCard, getCard, listCards, listEvents, patchCard } from './cards.ts';
 import { ackCard, claimCard, heartbeatCard, moveCard, releaseCard } from './claims.ts';
 import { idempotencyOf, type Reply, type RequestCtx } from './engine.ts';
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from './errors.ts';
-import { archiveProject, listProjects, patchProject, registerProject } from './projects.ts';
+import { archiveProject, listProjects, overview, patchProject, registerProject } from './projects.ts';
 import type { Deps } from './store.ts';
 import { metricsOf } from './telemetry.ts';
 
@@ -76,6 +77,7 @@ const route = (method: string, path: string, who: Who, run: Route['run']): Route
 
 const ROUTES: Route[] = [
   route('GET', '/config', 'both', ({ deps }) => ok({ ...timingOf(deps.config), columns: COLUMNS })),
+  route('GET', '/overview', 'both', async ({ deps }) => ok(await overview(deps))),
   route('GET', '/projects', 'both', async ({ deps, query }) =>
     ok(await listProjects(deps, { repo: query.get('repo') ?? undefined, counts: query.get('counts') !== '0' })),
   ),
@@ -111,6 +113,16 @@ const ROUTES: Route[] = [
   route('POST', '/cards/:id/ack', 'agent', byId(ackCard)),
   route('POST', '/cards/:id/release', 'agent', byId(releaseCard)),
   route('POST', '/cards/:id/archive', 'human', byId(archiveCard)),
+
+  route('GET', '/activity', 'both', async ({ deps, query }) =>
+    ok(
+      await listActivity(deps, {
+        project: query.get('project') ?? undefined,
+        limit: query.get('limit') ?? undefined,
+        before: query.get('before') ?? undefined,
+      }),
+    ),
+  ),
 
   route('GET', '/agents', 'admin', async ({ deps }) => ok(await listAgents(deps))),
   route('POST', '/agents', 'admin', ({ deps, ctx, body }) => createAgent(deps, ctx, body)),
@@ -219,6 +231,8 @@ export async function handleHttp(deps: Deps, event: HttpEvent): Promise<HttpResu
   const { result, body, replayed } = await serve(deps, event, trace, requestId);
   if (requestId) result.headers['x-request-id'] = requestId;
   const code = typeof (body as { code?: unknown }).code === 'string' ? (body as { code: string }).code : undefined;
+  if (result.statusCode === 409 && trace.actor)
+    await recordRefusal(deps, trace.actor, trace.route, body as ApiErrorBody);
   deps.telemetry?.request({
     requestId,
     method: event.requestContext.http.method.toUpperCase(),

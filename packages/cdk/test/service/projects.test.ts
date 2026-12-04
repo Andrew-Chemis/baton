@@ -194,7 +194,11 @@ describe('R10.4 the dashboard', () => {
       reopened: 1,
       unread: 2,
       inReview: 2,
+      columns: expect.any(Object),
+      doneRecent: 0,
     });
+    expect(Object.values(counts.counts.columns as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(7);
+    expect(counts.counts.columns.in_review).toBe(2);
     expect(counts.lastEventAt).toBe(lastEventAt);
     expect(projects[1].counts).toEqual({
       total: 0,
@@ -204,12 +208,14 @@ describe('R10.4 the dashboard', () => {
       reopened: 0,
       unread: 0,
       inReview: 0,
+      columns: { backlog: 0, ready: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 },
+      doneRecent: 0,
     });
     expect(review.state).toBe('unclaimed');
 
     // The board page works the five counts out from the cards it lists, not from this endpoint, and they must come out the
     // same, whether or not archived cards were asked for.
-    const { total: _total, inReview: _inReview, ...five } = counts.counts;
+    const { total: _total, inReview: _inReview, columns: _columns, doneRecent: _recent, ...five } = counts.counts;
     expect(tally((await human.get(`/cards?project=${counts.id}`)).body.cards)).toEqual(five);
     expect(tally((await human.get(`/cards?project=${counts.id}&archived=1`)).body.cards)).toEqual(five);
   });
