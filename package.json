@@ -28,18 +28,18 @@
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^11.0.1",
     "@semantic-release/github": "^12.0.11",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "ajv": "^8.20.0",
     "conventional-changelog-conventionalcommits": "^9.3.1",
     "jsdom": "^31.0.1",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
-    "oxlint-tsgolint": "^7.0.2007",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "playwright-core": "1.65.1",
     "semantic-release": "^25.0.9",
     "semantic-release-unsquash": "^0.4.0",
     "typescript": "~7.0.2",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }
