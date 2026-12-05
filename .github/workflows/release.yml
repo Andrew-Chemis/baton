@@ -17,6 +17,11 @@ name: release
 # The build job tests and packs; the publish job, the only one with an OIDC token, stages those tarballs. Both packages carry one
 # version: test:pack fails if they differ. A version already on npm is skipped, so a run that failed halfway can be rerun. A
 # version already staged is not detected: reject the older stage with `npm stage reject <stage-id>` before rerunning.
+#
+# After the publish job, if the repository variable RELEASE_DISPATCH_REPOSITORY names a repository of the same owner, the
+# request-bump job sends it a `package-released` repository_dispatch for @andrewchemis/baton-cdk, so a deployment repository can
+# open its own version-bump PR. The token comes from a GitHub App installed on both repositories (secrets PROJEN_APP_ID and
+# PROJEN_APP_PRIVATE_KEY). The version is only staged at that point: the bump installs it once a maintainer has approved it.
 
 on:
   release:
@@ -154,3 +159,31 @@ jobs:
               echo '```'
             done < release/packed.tsv
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Asks the deployment repository for a version-bump PR. No checkout and no permissions: it holds only the app token, scoped to
+  # that one repository.
+  request-bump:
+    needs: publish
+    if: ${{ !github.event.repository.private && vars.RELEASE_DISPATCH_REPOSITORY != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Generate GitHub App token
+        id: dispatch-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        with:
+          app-id: ${{ secrets.PROJEN_APP_ID }}
+          private-key: ${{ secrets.PROJEN_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.RELEASE_DISPATCH_REPOSITORY }}
+      # The build job already refused any ref that is not a v<version> tag on main.
+      - name: Request a version-bump PR
+        env:
+          GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          TARGET: ${{ github.repository_owner }}/${{ vars.RELEASE_DISPATCH_REPOSITORY }}
+        run: >-
+          gh api "repos/$TARGET/dispatches"
+          -f event_type=package-released
+          -f "client_payload[package]=@andrewchemis/baton-cdk"
+          -f "client_payload[version]=${GITHUB_REF_NAME#v}"
