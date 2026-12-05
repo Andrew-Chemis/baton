@@ -1,5 +1,11 @@
 # Changelog
 
+## <small>0.1.6 (2026-12-05)</small>
+
+* feat(web): overview with progress, activity, pull requests and issues pages ([4b15a6f](https://github.com/Andrew-Chemis/baton/commit/4b15a6f))
+* feat: record every board action and serve it as an activity feed ([4b15a6f](https://github.com/Andrew-Chemis/baton/commit/4b15a6f))
+* feat: show GitHub pull requests and issues on the board ([4b15a6f](https://github.com/Andrew-Chemis/baton/commit/4b15a6f))
+
 ## <small>0.1.5 (2026-11-26)</small>
 
 * chore(deps-dev): Bump @types/node from 22.20.5 to 26.6.6 (#5) ([39979e6](https://github.com/Andrew-Chemis/baton/commit/39979e6)), closes [#5](https://github.com/Andrew-Chemis/baton/issues/5)
