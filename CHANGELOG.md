@@ -1,5 +1,9 @@
 # Changelog
 
+## <small>0.1.7 (2026-12-05)</small>
+
+* ci: request a version-bump PR after a release (#14) ([e9b5a06](https://github.com/Andrew-Chemis/baton/commit/e9b5a06)), closes [#14](https://github.com/Andrew-Chemis/baton/issues/14)
+
 ## <small>0.1.6 (2026-12-05)</small>
 
 * feat(web): overview with progress, activity, pull requests and issues pages ([4b15a6f](https://github.com/Andrew-Chemis/baton/commit/4b15a6f))
