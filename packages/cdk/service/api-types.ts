@@ -133,6 +133,8 @@ export type EventPayloads = {
     session: string | null;
   };
   released: { reason: string; to?: Column };
+  /** The card's last agent read everything a human had written up to `seq`. */
+  acked: { seq: number };
 };
 
 export type EventType = keyof EventPayloads;
@@ -142,6 +144,44 @@ export type EventBody = { [T in EventType]: { type: T; payload: EventPayloads[T]
 
 export type EventView = { seq: number; at: number; actor: Actor } & EventBody;
 
+/** What happens to the board outside any one card's history, and what each carries. */
+export type BoardEventPayloads = {
+  project_registered: { name: string; repos: string[] };
+  /** `name` is the new name. */
+  project_changed: { name?: string; addRepos?: string[]; removeRepos?: string[] };
+  project_archived: { name: string };
+  agent_created: { agentId: string };
+  agent_deleted: { agentId: string; revokedTokens: number };
+  token_issued: { agentId: string; label: string; expiresAt: number };
+  token_revoked: { agentId: string; label: string };
+  /** The board refused an agent's write on a card: `action` is what it tried, `code` is why not. */
+  refused: { action: RefusedAction; code: ErrorCode; holder?: string };
+  /** A sync that changed what the board knows: the numbers that appeared and the ones that closed or merged. */
+  github_synced: {
+    repo: string;
+    pullsOpened: number[];
+    pullsClosed: number[];
+    issuesOpened: number[];
+    issuesClosed: number[];
+  };
+  issue_prioritized: { repo: string; number: number; title: string; priority: Priority | null };
+};
+
+export type RefusedAction = 'take' | 'release' | 'move' | 'heartbeat' | 'ack';
+export type BoardEventType = keyof BoardEventPayloads;
+export type BoardEventBody = { [T in BoardEventType]: { type: T; payload: BoardEventPayloads[T] } }[BoardEventType];
+
+/** One line of the activity feed: a card event, or a board event that belongs to no card's history. */
+export type ActivityView = {
+  /** Unique in the feed; not a card or event id. */
+  id: string;
+  at: number;
+  actor: Actor;
+  projectId: string | null;
+  /** The card as it was named when this happened. */
+  card: { id: string; key: string | null; title: string } | null;
+} & (EventBody | BoardEventBody);
+
 export interface ProjectCounts {
   total: number;
   claimed: number;
@@ -150,6 +190,20 @@ export interface ProjectCounts {
   reopened: number;
   unread: number;
   inReview: number;
+  /** Live cards in each column: the project's progress. */
+  columns: Record<Column, number>;
+  /** Cards in Done that got there, or were last touched, within the past seven days. */
+  doneRecent: number;
+}
+
+/** The home page in one read: every live project with its counts, and the cards worth a look. */
+export interface OverviewView {
+  projects: ProjectView[];
+  /**
+   * Live cards, without bodies, that someone is on or that wait on someone: held (live or stale), unowned, in review,
+   * blocked, reopened or unread. Most recently updated first.
+   */
+  cards: CardView[];
 }
 
 export interface ProjectView {
@@ -192,4 +246,102 @@ export interface ClaimResponse {
   alreadyHeld: boolean;
   leaseSeconds: number;
   heartbeatSeconds: number;
+}
+
+/** What CI says about a pull request's head commit. `none` is a repo with no checks. */
+export type PullChecks = 'passing' | 'failing' | 'pending' | 'none';
+/** `approved_stale` is an approval given before the last push. */
+export type PullReview = 'approved' | 'approved_stale' | 'changes_requested' | 'none';
+export type PullMergeable = 'clean' | 'conflicts' | 'unknown';
+
+/** An open pull request as a sync reports it. */
+export interface PullInput {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  authorIsBot: boolean;
+  draft: boolean;
+  headRef: string;
+  baseRef: string;
+  labels: string[];
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  /** Changed paths, at most 60; `filesTruncated` says there were more. */
+  files: string[];
+  filesTruncated: boolean;
+  checks: PullChecks;
+  failingChecks: string[];
+  review: PullReview;
+  reviewers: string[];
+  mergeable: PullMergeable;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** An open issue as a sync reports it. */
+export interface IssueInput {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  labels: string[];
+  comments: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * Where a pull request stands. `needs_approval` and `ready_to_merge` are a person's move; `checks_pending` is nobody's;
+ * the rest go back to whoever wrote it.
+ */
+export type PullVerdict =
+  | 'ready_to_merge'
+  | 'needs_approval'
+  | 'checks_pending'
+  | 'checks_failing'
+  | 'changes_requested'
+  | 'conflicts'
+  | 'draft';
+
+/** The card a pull request or an issue belongs to. */
+export interface LinkedCard {
+  id: string;
+  key: string | null;
+  title: string;
+  column: Column;
+}
+
+export interface PullView extends PullInput {
+  repo: string;
+  projectId: string;
+  verdict: PullVerdict;
+  /** Why, in words a person can act on: "touches .github/workflows/ci.yml", "approved by sam". */
+  reasons: string[];
+  /** The card whose claim is, or last was, on this pull request's branch. */
+  card: LinkedCard | null;
+}
+
+/** 0 urgent, 1 high, 2 medium, 3 low. */
+export type Priority = 0 | 1 | 2 | 3;
+
+export interface IssueView extends IssueInput {
+  repo: string;
+  projectId: string;
+  bug: boolean;
+  priority: Priority;
+  /** Whether a person set the priority here, a label gave it, or it is the default for its kind. */
+  priorityFrom: 'board' | 'label' | 'default';
+  /** The card made for this issue: its key is `<repo>/issue-<number>`, or it links the issue. */
+  card: LinkedCard | null;
+}
+
+export interface GithubView {
+  /** When each repo was last synced; a repo never synced is absent. */
+  repos: { repo: string; projectId: string; syncedAt: number; by: Actor }[];
+  /** A person's move first, then by age. */
+  pulls: PullView[];
+  /** Most urgent first, then oldest. */
+  issues: IssueView[];
 }

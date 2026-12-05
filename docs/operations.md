@@ -27,6 +27,7 @@ ingested; one request line is about 300 bytes.
 | Question                                       | Where                                                                    |
 | ---------------------------------------------- | ------------------------------------------------------------------------ |
 | What happened to request X?                    | Function log group, `filter requestId = "X"`; the access log has it too   |
+| What did an agent do, and when?                | The Activity page, or `baton activity`; a card's drawer has its own history |
 | Why did an agent get refused?                  | Function log, `filter msg = "request" and status >= 400`, by `code`       |
 | Was a request turned away before the function? | Access log, `filter ispresent(authorizerError) and authorizerError != "-"` |
 | Which routes are slow?                         | Function log, `stats pct(durationMs, 99) by route`                        |

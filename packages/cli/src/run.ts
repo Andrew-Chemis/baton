@@ -23,11 +23,14 @@ export const HELP = `baton ${VERSION}: claim, heartbeat, check and pass cards on
   baton move <card> --to <column>
   baton pass [<card>] [--to <column>] [--comment <text>]    release as done; default column in_review
   baton drop [<card>] [--reason paused|blocked] [--comment <text>]
+  baton sync [--repo owner/name]   give the board this repo's open pull requests and issues, read from GitHub
+  baton activity [--all] [--limit <n>]   what happened lately in this repo's project, or on the whole board
   baton hook heartbeat | stop      for the Claude Code hooks
 
 A card is its id, owner/name/slug, or the slug alone. Omit it to use the card this worktree holds.
 Every command prints JSON: the result on stdout, or {"error":{"code","message",...}} on stderr.
 Environment: BATON_URL, BATON_TOKEN (else SSM /baton/agent-token and /baton/url when AWS credentials exist).
+sync reads GitHub through the gh command, or with GH_TOKEN or GITHUB_TOKEN when gh is not installed.
 `;
 
 type Verb = (ctx: Context) => unknown;
@@ -44,6 +47,8 @@ const COMMANDS: Record<string, Verb | { usage: string; run: Record<string, Verb>
   move: commands.move,
   pass: commands.pass,
   drop: commands.drop,
+  sync: commands.sync,
+  activity: commands.activity,
   project: { usage: commands.PROJECT_USAGE, run: { register: commands.projectRegister } },
   hook: { usage: commands.HOOK_USAGE, run: { heartbeat: commands.hookHeartbeat, stop: commands.hookStop } },
 };

@@ -1,6 +1,7 @@
 // Agent identities and their bearer tokens (Requirement 7.1). A token is shown once and stored only as its SHA-256.
 import { hash } from 'node:crypto';
 import { GSI1 } from '../src/schema.ts';
+import { boardEvent } from './activity.ts';
 import type { AgentTokenView, AgentView } from './api-types.ts';
 import { execute, type Reply, type RequestCtx } from './engine.ts';
 import { ApiError, badRequest, notFound } from './errors.ts';
@@ -79,7 +80,7 @@ export function createAgent(deps: Deps, ctx: RequestCtx, input: unknown): Promis
       createdAt: now,
     };
     return {
-      items: [putNew(item)],
+      items: [putNew(item), boardEvent(ctx.actor, now, { type: 'agent_created', payload: { agentId: id } })],
       reply: { status: 201, body: { agent: { id, name, createdAt: now, tokens: [] } satisfies AgentView } },
       classify: (c) =>
         c.failed(0)
@@ -102,6 +103,9 @@ export function deleteAgent(deps: Deps, ctx: RequestCtx, id: string): Promise<Re
       items.push(deleteItem(agentTokenKey(id, t.tokenId)));
       items.push(tombstone(t.sha256, now));
     }
+    items.push(
+      boardEvent(ctx.actor, now, { type: 'agent_deleted', payload: { agentId: id, revokedTokens: tokens.length } }),
+    );
     return { items, reply: { status: 200, body: { deleted: id, revokedTokens: tokens.length } }, retryOn: [0] };
   });
 }
@@ -156,7 +160,12 @@ export function createToken(deps: Deps, ctx: RequestCtx, agentId: string, input:
       expiresAt,
     };
     return {
-      items: [putNew(tokenItem), putItem(listing), conditionCheck(agentKey(agentId))],
+      items: [
+        putNew(tokenItem),
+        putItem(listing),
+        conditionCheck(agentKey(agentId)),
+        boardEvent(ctx.actor, now, { type: 'token_issued', payload: { agentId, label, expiresAt } }),
+      ],
       reply: {
         status: 201,
         body: {
@@ -187,7 +196,11 @@ export function revokeToken(deps: Deps, ctx: RequestCtx, agentId: string, tokenI
     const listing = await getItem<AgentTokenItem>(deps, agentTokenKey(agentId, tokenId));
     if (!listing) throw notFound(`Agent "${agentId}" has no token "${tokenId}" (it may already be revoked).`);
     return {
-      items: [deleteItem(agentTokenKey(agentId, tokenId), EXISTS), tombstone(listing.sha256, now)],
+      items: [
+        deleteItem(agentTokenKey(agentId, tokenId), EXISTS),
+        tombstone(listing.sha256, now),
+        boardEvent(ctx.actor, now, { type: 'token_revoked', payload: { agentId, label: listing.label } }),
+      ],
       reply: { status: 200, body: { revoked: tokenId } },
     };
   });

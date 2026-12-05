@@ -35,7 +35,13 @@ export interface World {
   worktree: (main: string, branch: string) => string;
   baton: (
     args: string[],
-    options?: { cwd?: string; env?: Record<string, string | undefined>; fetch?: typeof fetch; now?: () => number },
+    options?: {
+      cwd?: string;
+      env?: Record<string, string | undefined>;
+      fetch?: typeof fetch;
+      now?: () => number;
+      github?: (path: string) => Promise<unknown>;
+    },
   ) => Promise<Cli>;
   close: () => Promise<void>;
 }
@@ -86,6 +92,7 @@ export async function startWorld(): Promise<World> {
         stderr: (t) => void (stderr += t),
         fetch: opts.fetch,
         now: opts.now,
+        github: opts.github,
         backoffMs: [1, 1, 1],
       });
       const parse = (s: string) => {

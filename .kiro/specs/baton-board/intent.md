@@ -47,7 +47,9 @@ work is a baton that passes from session to session, and a dropped one shows.
 - Multi-tenant or multi-user access control beyond one Cognito user pool; one
   user today, the design leaves room for more without building it.
 - Replacing GitHub issues or PRs as the record of the work itself. The board
-  tracks state and ownership and links out; code review stays on GitHub.
+  tracks state and ownership and links out; code review stays on GitHub. The
+  board shows a snapshot of open pull requests and issues that a sync pushes
+  to it, and advises on them; it never merges, approves or edits them.
 - Real-time push to agents (WebSockets, subscriptions). Agents poll on their
   own cadence; the board is correct whenever it is read.
 - Time tracking, estimates, burndown, sprints or any reporting beyond the

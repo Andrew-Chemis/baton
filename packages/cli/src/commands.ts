@@ -3,6 +3,7 @@
 import { Api, type Reply } from './api.ts';
 import { flag, flagAll, has, type Parsed, UsageError } from './args.ts';
 import { resolveConfig } from './credentials.ts';
+import { githubFrom, snapshot, type Github } from './github.ts';
 import { CliError, detectCheckout, nameKey, notACheckout, stateFile, type Checkout, type Located } from './git.ts';
 import {
   freshState,
@@ -25,6 +26,8 @@ export interface Io {
   now?: (() => number) | undefined;
   /** Pauses between retries of a failed request; tests shorten them. */
   backoffMs?: number[] | undefined;
+  /** How `sync` reads GitHub; tests answer from a table. */
+  github?: Github | undefined;
 }
 
 export const HEARTBEAT_MIN_INTERVAL_MS = 60_000;
@@ -362,6 +365,23 @@ export function drop(ctx: Context) {
     );
   }
   return release(ctx, reason, undefined);
+}
+
+/**
+ * Reads this repo's open pull requests and issues from GitHub and gives the board the snapshot, so a person sees which pull
+ * requests wait on them and which issues are open. Run it after opening or updating a pull request.
+ */
+export async function sync(ctx: Context) {
+  const repo = flag(ctx.args, 'repo') ?? (await ctx.checkout()).repo;
+  await resolveProject(ctx, repo);
+  const github = ctx.io.github ?? githubFrom(ctx.io.env, ctx.io.fetch);
+  return (await ctx.post('/github/sync', await snapshot(github, repo))).body;
+}
+
+/** What happened lately, newest first: this repo's project, or with --all the whole board. */
+export async function activity(ctx: Context) {
+  const project = has(ctx.args, 'all') ? undefined : (await resolveProject(ctx, (await ctx.checkout()).repo)).id;
+  return (await ctx.get('/activity', { project, limit: flag(ctx.args, 'limit') ?? '30' })).body;
 }
 
 /** A card the board no longer lets this agent hold: taken over, or gone. */

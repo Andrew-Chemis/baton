@@ -1,5 +1,14 @@
 // What is stored. The wire shapes live in api-types.ts; card-model.ts turns one into the other.
-import type { Actor, Column, EventType, LastClaimView } from './api-types.ts';
+import type {
+  Actor,
+  BoardEventType,
+  Column,
+  EventType,
+  IssueInput,
+  LastClaimView,
+  Priority,
+  PullInput,
+} from './api-types.ts';
 
 export interface ClaimItem {
   agentId: string;
@@ -58,6 +67,36 @@ export interface EventItem {
   actor: Actor;
   eventType: EventType;
   payload: Record<string, unknown>;
+  /** Where the card was and what it was called when this happened, so a feed page is one query. */
+  projectId?: string | undefined;
+  cardKey?: string | undefined;
+  cardTitle?: string | undefined;
+  /** The project's feed. */
+  GSI1PK?: string | undefined;
+  GSI1SK?: string | undefined;
+  /** The whole board's feed. */
+  GSI2PK?: string | undefined;
+  GSI2SK?: string | undefined;
+}
+
+/** A board event that sits in no card's history: a project or agent change, or a write the board refused. */
+export interface ActivityItem {
+  PK: string;
+  SK: 'META';
+  type: 'activity';
+  id: string;
+  at: number;
+  actor: Actor;
+  eventType: BoardEventType;
+  payload: Record<string, unknown>;
+  projectId?: string | undefined;
+  cardId?: string | undefined;
+  cardKey?: string | undefined;
+  cardTitle?: string | undefined;
+  GSI1PK?: string | undefined;
+  GSI1SK?: string | undefined;
+  GSI2PK: string;
+  GSI2SK: string;
 }
 
 export interface ProjectItem {
@@ -120,4 +159,29 @@ export interface IdempotencyItem {
   body: string;
   expiresAt: number;
   ttl: number;
+}
+
+interface GithubKeys {
+  PK: string;
+  SK: string;
+  GSI1PK: string;
+  GSI1SK: string;
+  repo: string;
+  projectId: string;
+}
+
+export interface PullItem extends GithubKeys, PullInput {
+  type: 'gh-pull';
+}
+
+export interface IssueItem extends GithubKeys, IssueInput {
+  type: 'gh-issue';
+  /** Set on the board; a sync never changes it. */
+  priorityOverride?: Priority | undefined;
+}
+
+export interface GithubSyncItem extends GithubKeys {
+  type: 'gh-sync';
+  syncedAt: number;
+  by: Actor;
 }

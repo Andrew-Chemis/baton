@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Activity } from './activity.tsx';
 import { Agents } from './agents.tsx';
 import { emailOf, finishSignIn, signedIn, signOut, startSignIn } from './auth.ts';
 import { Board } from './board.tsx';
 import { Dashboard } from './dashboard.tsx';
+import { Issues, Pulls } from './github.tsx';
 import { AutoIcon, MoonIcon, SunIcon } from './icons.tsx';
 import { Link, navigate, useRoute } from './router.tsx';
 import { Toasts } from './toast.tsx';
@@ -90,13 +92,16 @@ export function App({ config }: { config: AppConfig }) {
   else if (route.path === '/auth/callback') page = <Callback config={config} />;
   else if (route.path === '/') page = <Dashboard />;
   else if (board) page = <Board projectId={decodeURIComponent(board[1] as string)} route={route} />;
+  else if (route.path === '/activity') page = <Activity route={route} />;
+  else if (route.path === '/pulls') page = <Pulls route={route} />;
+  else if (route.path === '/issues') page = <Issues route={route} />;
   else if (route.path === '/agents') page = <Agents />;
   else {
     page = (
       <main class="page narrow">
         <h1>Not found</h1>
         <p>
-          <Link href="/">Back to the projects</Link>
+          <Link href="/">Back to the overview</Link>
         </p>
       </main>
     );
@@ -114,7 +119,16 @@ export function App({ config }: { config: AppConfig }) {
         </Link>
         <nav aria-label="Main">
           <Link href="/" class={route.path === '/' || route.path.startsWith('/p/') ? 'current' : undefined}>
-            Projects
+            Overview
+          </Link>
+          <Link href="/activity" class={route.path === '/activity' ? 'current' : undefined}>
+            Activity
+          </Link>
+          <Link href="/pulls" class={route.path === '/pulls' ? 'current' : undefined}>
+            Pull requests
+          </Link>
+          <Link href="/issues" class={route.path === '/issues' ? 'current' : undefined}>
+            Issues
           </Link>
           <Link href="/agents" class={route.path === '/agents' ? 'current' : undefined}>
             Agents

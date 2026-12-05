@@ -7,6 +7,9 @@ import {
   boardSort,
   cardKey,
   eventKey,
+  feedPartition,
+  feedSort,
+  FEED_ALL,
   repoPartition,
 } from './keys.ts';
 import type { CardItem, ClaimItem, EventItem, LastClaimItem } from './items.ts';
@@ -136,6 +139,24 @@ export const isSteering = (actor: Actor, type: EventType): boolean => actor.kind
 
 export type EventSpec = EventBody;
 
+/** What puts a card's event in its project's feed and the board's, with the card's name as it then was. */
+export function feedFields(
+  card: Pick<CardFields, 'id' | 'projectId' | 'key' | 'title'>,
+  at: number,
+  seq: number,
+): Pick<EventItem, 'projectId' | 'cardKey' | 'cardTitle' | 'GSI1PK' | 'GSI1SK' | 'GSI2PK' | 'GSI2SK'> {
+  const sort = feedSort(at, `${card.id}#${String(seq).padStart(8, '0')}`);
+  return {
+    projectId: card.projectId,
+    cardKey: card.key,
+    cardTitle: card.title,
+    GSI1PK: feedPartition(card.projectId),
+    GSI1SK: sort,
+    GSI2PK: FEED_ALL,
+    GSI2SK: sort,
+  };
+}
+
 /** The events to append to `card` and the counters they move. Heartbeats never come through here. */
 function appendEvents(card: CardFields, actor: Actor, now: number, specs: EventSpec[]) {
   let seq = card.seq;
@@ -152,6 +173,7 @@ function appendEvents(card: CardFields, actor: Actor, now: number, specs: EventS
       actor,
       eventType: spec.type,
       payload: spec.payload,
+      ...feedFields(card, now, seq),
     };
   });
   return { events, seq, lastHumanSeq };
@@ -165,6 +187,7 @@ export function withEvents(
   specs: EventSpec[],
   patch: Partial<CardFields> = {},
 ): { next: CardFields; events: EventItem[] } {
-  const { events, seq, lastHumanSeq } = appendEvents(card, actor, now, specs);
+  // The feed names the card as this write leaves it.
+  const { events, seq, lastHumanSeq } = appendEvents({ ...card, ...patch }, actor, now, specs);
   return { next: { ...card, ...patch, seq, lastHumanSeq, updatedAt: now }, events };
 }

@@ -34,7 +34,9 @@ Create an agent and a token on the board's Agents page.
 | `comment <card> <text>`          | add a comment                                                                        |
 | `move <card> --to <column>`      | move a card                                                                          |
 | `pass`                           | release the card as done and move it to In review                                    |
-| `drop --reason paused\|blocked`  | release the card where it is                                                         |
+| `drop --reason paused\|blocked`  | release the card where it is (`blocked` moves it to Blocked)                         |
+| `sync`                           | give the board this repo's open pull requests and issues, read from GitHub           |
+| `activity`                       | what happened lately in this repo's project (`--all`: the whole board)               |
 
 Exit codes: 0 done; 1 the board refused or could not be reached (retries inside one run reuse one idempotency key; running a command again is safe except `comment` and a `create` without `--key`, which can post twice: check the card first); 2 the
 command could not start (not a git checkout, no token).

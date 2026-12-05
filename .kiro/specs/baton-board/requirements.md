@@ -52,7 +52,8 @@ Acceptance criteria:
 - WHEN an agent releases a card THE SYSTEM SHALL clear the claim, append a
   `released` event with the agent's stated reason (`done`, `paused`,
   `blocked`, `session_ended`) and leave the card in its column unless the
-  release names a new one.
+  release names a new one; a release with reason `blocked` that names no
+  column SHALL move the card to `blocked`, so a person sees it.
 - THE SYSTEM SHALL show an unclaimed card in an in-progress column as
   `unowned`, distinct from stale and from claimed.
 
@@ -167,7 +168,8 @@ Acceptance criteria:
   each printing JSON.
   `take` claims a card, including one whose lease has expired; `pass` releases
   it and moves it on (to `in_review` unless `--to` names a column); `drop`
-  releases it in place with a reason (`paused`, `blocked`).
+  releases it with a reason (`paused` in place, `blocked` to the Blocked
+  column).
 - THE SYSTEM SHALL detect repo, worktree and branch from the current git
   checkout, resolve the project from the repo, and SHALL fail with a named
   cause when outside a checkout or when the repo belongs to no project.
@@ -224,8 +226,66 @@ Acceptance criteria:
   project, THE SYSTEM SHALL refuse and name the project that holds it.
 - WHEN a card is created THE SYSTEM SHALL assign it the project its repo maps
   to, and SHALL refuse a card for a repo in no project.
-- THE SYSTEM SHALL render a dashboard of every project with, per project,
-  counts of cards claimed, stale, unowned, reopened and unread, the time of
-  the last event, and a link to its board, and SHALL hide archived projects.
+- THE SYSTEM SHALL render a home page of every project with, per project,
+  its cards by column as a progress bar with the share done, what is in
+  flight, the time of the last event and a link to its board; the same for
+  all projects together; and SHALL hide archived projects.
+- THE SYSTEM SHALL list on the home page what waits on a person (pull
+  requests to approve or merge, cards in review, blocked, stale and unowned
+  cards), most pressing first, and separately what waits on an agent.
 - THE SYSTEM SHALL let a human add or remove a repo, rename a project and
   archive it, and SHALL refuse to archive a project with a claimed card.
+
+## Requirement 11: everything an agent does is on the record
+
+**User story:** As the human, I want one feed of everything that happened on
+the board, so I can see what my agents did without opening each card or
+reading logs.
+
+Acceptance criteria:
+
+- THE SYSTEM SHALL record every card event, every project, agent and token
+  change, and every sync that changed something, with who did it and when,
+  and SHALL serve them newest first for one project or the whole board, a
+  page at a time.
+- WHEN the board refuses an agent's write because of the state of a card
+  (another holder, unread comments, a sequence ahead) THE SYSTEM SHALL record
+  the refusal with the action, the reason and the holder.
+- WHEN an agent acknowledges human events THE SYSTEM SHALL record that it read
+  them.
+- THE SYSTEM SHALL NOT record heartbeats in the feed; a claim shows its last
+  one.
+
+## Requirement 12: pull requests sorted by whose move they are
+
+**User story:** As the human, I want to know which pull requests I have to
+read and which I can simply merge, so my attention goes where it is needed.
+
+Acceptance criteria:
+
+- THE SYSTEM SHALL accept a snapshot of a registered repo's open pull requests
+  and issues from `baton sync` and replace what it held for that repo; it
+  SHALL hold no GitHub credential and call GitHub never.
+- THE SYSTEM SHALL report each pull request as one of draft, conflicts, checks
+  failing, changes requested, checks pending, ready to merge or needs
+  approval, with the reasons in words, by the rule in `docs/architecture.md`.
+- THE SYSTEM SHALL never report as ready to merge a pull request that is
+  unapproved and touches a sensitive path, carries a human-review label or
+  exceeds the size limit.
+- THE SYSTEM SHALL join a pull request to the card claimed on its branch and
+  show its standing on that card.
+- THE SYSTEM SHALL NOT merge, approve or comment on a pull request.
+
+## Requirement 13: issues and bugs, ranked
+
+**User story:** As the human, I want every open issue across my repos in one
+list in priority order, so I can decide what agents work on next.
+
+Acceptance criteria:
+
+- THE SYSTEM SHALL list open issues most urgent first, then oldest, marking
+  bugs, with priority from the issue's labels, else from its kind.
+- WHEN a person sets an issue's priority on the board THE SYSTEM SHALL keep it
+  across syncs until they hand it back to the labels, and record the change.
+- THE SYSTEM SHALL let a person make a card from an issue, keyed
+  `issue-<number>` and linking it, and show that card on the issue after.

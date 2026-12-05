@@ -26,7 +26,18 @@ async function shoot(name: string, path: string, options: BrowserContextOptions,
 }
 
 const desktop = { viewport: { width: 1440, height: 860 } };
-await shoot('dashboard', '/', { ...desktop, colorScheme: 'light' });
+const tall = { viewport: { width: 1440, height: 1500 } };
+await shoot('dashboard', '/', { ...tall, colorScheme: 'light' });
+await shoot('dashboard-dark', '/', { ...tall, colorScheme: 'dark' });
+await shoot('pulls', '/pulls', { ...desktop, viewport: { width: 1440, height: 1100 }, colorScheme: 'light' });
+await shoot('issues', '/issues', { ...desktop, colorScheme: 'light' });
+await shoot('activity', '/activity', { ...desktop, colorScheme: 'light' });
+await shoot('dashboard-phone', '/', {
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+  colorScheme: 'light',
+});
 await shoot('board-light', '/p/payments-platform', { ...desktop, colorScheme: 'light' });
 await shoot('board-dark', '/p/payments-platform', { ...desktop, colorScheme: 'dark' });
 await shoot('card-drawer', '/p/payments-platform', { ...desktop, colorScheme: 'light' }, async (page) => {

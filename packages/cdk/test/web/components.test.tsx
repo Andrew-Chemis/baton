@@ -76,49 +76,123 @@ describe('card badges', () => {
 
 const project = (id: string, c: object, lastEventAt: number) =>
   projectView(id, { name: id.toUpperCase(), lastEventAt, counts: counts(c) });
+const cols = (over: object = {}) => ({
+  backlog: 0,
+  ready: 0,
+  in_progress: 0,
+  in_review: 0,
+  done: 0,
+  blocked: 0,
+  ...over,
+});
 
-describe('dashboard', () => {
+describe('home page', () => {
   const projects = [
-    project('busy', { claimed: 3, unread: 2 }, NOW - 1000),
-    project('stale', { stale: 1, claimed: 1 }, NOW - 9_000_000),
-    project('reopened', { reopened: 2 }, NOW - 5_000_000),
-    project('calm', {}, NOW - 100),
-    project('unowned', { unowned: 1 }, NOW - 8_000_000),
+    project('busy', { claimed: 3, total: 8, columns: cols({ in_progress: 3, done: 5 }), doneRecent: 2 }, NOW - 1000),
+    project('stale', { stale: 1, columns: cols({ in_progress: 1, backlog: 3 }) }, NOW - 9_000_000),
+    project('review', { columns: cols({ in_review: 2, done: 2 }) }, NOW - 5_000_000),
+    project('calm', { columns: cols({ backlog: 4 }) }, NOW - 100),
+    project('empty', { total: 0, columns: cols() }, NOW - 50),
+    project('finished', { columns: cols({ done: 4 }) }, NOW - 10),
   ];
-
-  test('projects that need a person come first, then the most recently active', () => {
-    expect(ordered(projects).map((p) => p.id)).toEqual(['reopened', 'unowned', 'stale', 'calm', 'busy']);
+  const cards = [
+    view({ id: 'w', projectId: 'busy', title: 'Being built', column: 'in_progress', state: 'claimed', claim: claim() }),
+    view({
+      id: 's',
+      projectId: 'stale',
+      title: 'Gone quiet',
+      column: 'in_progress',
+      state: 'stale',
+      claim: claim({ stale: true, heartbeatAt: NOW - 2_400_000 }),
+    }),
+    view({ id: 'r', projectId: 'review', title: 'Handed over', column: 'in_review' }),
+  ];
+  const empty = { repos: [], pulls: [], issues: [] };
+  const routes = (over: object = {}) => ({
+    'GET /overview': { projects, cards },
+    'GET /github': empty,
+    'GET /activity': { events: [], next: null },
+    ...over,
   });
 
-  test('shows the five counts per project and "Needs you" only for stale, unowned or reopened work', async () => {
-    stubApi({ 'GET /projects': { projects } });
+  test('projects with something waiting on a person come first, then open work, then the most recently active', () => {
+    expect(ordered(projects).map((p) => p.id)).toEqual(['review', 'stale', 'calm', 'busy', 'finished', 'empty']);
+  });
+
+  test('each project shows its progress, and the page adds them up', async () => {
+    stubApi(routes());
     const root = await mount(<Dashboard />);
     await until(() => root.querySelector('.project-row'), 'the project rows');
     const rows = [...root.querySelectorAll<HTMLElement>('.project-row')];
-    expect(rows.map((r) => r.dataset.project)).toEqual(['reopened', 'unowned', 'stale', 'calm', 'busy']);
-    const needs = rows.filter((r) => r.querySelector('.needs-tag')).map((r) => r.dataset.project);
-    expect(needs).toEqual(['reopened', 'unowned', 'stale']);
+    expect(rows.map((r) => r.dataset.project)).toEqual(['review', 'stale', 'calm', 'busy', 'finished']);
+    expect(rows.filter((r) => r.querySelector('.needs-tag')).map((r) => r.dataset.project)).toEqual([
+      'review',
+      'stale',
+    ]);
     const busy = rows.find((r) => r.dataset.project === 'busy') as HTMLElement;
-    const read = (kind: string) => busy.querySelector(`[data-count="${kind}"] .chip-n`)?.textContent;
-    expect(['claimed', 'stale', 'unowned', 'reopened', 'unread'].map(read)).toEqual(['3', '0', '0', '0', '2']);
-    expect(busy.querySelector('[data-count="stale"]')?.classList.contains('zero')).toBe(true);
+    expect(busy.querySelector('.project-pct')?.textContent).toMatch(/63% done.*5 of 8/);
+    expect(busy.querySelector('.progress')?.getAttribute('aria-label')).toBe('BUSY progress: 5 done, 3 in progress');
+    expect([...busy.querySelectorAll('.seg')].map((s) => s.className)).toEqual(['seg col-done', 'seg col-in_progress']);
     expect(busy.querySelector('a')?.getAttribute('href')).toBe('/p/busy');
+    // A project with no card is a link, not a row with an empty bar.
+    expect(root.querySelector('.empty-projects [data-project="empty"]')?.getAttribute('href')).toBe('/p/empty');
+    const overall = root.querySelector('.overall') as HTMLElement;
+    expect(overall.querySelector('.project-pct')?.textContent).toMatch(/46% done.*11 of 24 cards across 6 projects/);
+    expect(overall.querySelector('.legend')?.textContent).toMatch(/11 Done.*2 In review.*4 In progress/);
+  });
+
+  test('lists what waits on a person, most pressing first, and who is working', async () => {
+    const pull = {
+      repo: 'acme/busy',
+      projectId: 'busy',
+      number: 7,
+      title: 'Add the thing',
+      url: 'https://github.com/acme/busy/pull/7',
+      author: 'nova',
+      verdict: 'needs_approval',
+      reasons: ['changes code and nobody has approved it'],
+      updatedAt: NOW - 60_000,
+      card: null,
+    };
+    stubApi(
+      routes({ 'GET /github': { repos: [], pulls: [pull, { ...pull, number: 8, verdict: 'draft' }], issues: [] } }),
+    );
+    const root = await mount(<Dashboard />);
+    await until(() => root.querySelector('[data-need]'), 'the needs');
+    const needs = [...root.querySelectorAll<HTMLElement>('[data-need]')];
+    expect(needs.map((n) => n.dataset.need)).toEqual(['approve', 'review', 'stale']);
+    expect(needs[0]?.querySelector('a')?.getAttribute('href')).toBe('https://github.com/acme/busy/pull/7');
+    expect(needs[2]?.textContent).toMatch(/nova has been silent for 40m/);
+    expect(root.querySelectorAll('[data-working]')).toHaveLength(1);
+    expect(root.querySelector('[data-working]')?.textContent).toMatch(/Being built.*heard just now/);
+    expect(root.querySelector('.waiting')?.textContent).toMatch(/acme\/busy#8/);
+    const tiles = [...root.querySelectorAll('.tile')].map((t) => t.textContent);
+    expect(tiles[0]).toMatch(/Needs you3/);
+    expect(tiles[3]).toMatch(/Done this week2/);
   });
 
   test('says how to start when there are no projects', async () => {
-    stubApi({ 'GET /projects': { projects: [] } });
+    stubApi(routes({ 'GET /overview': { projects: [], cards: [] } }));
     const root = await mount(<Dashboard />);
     await until(() => root.querySelector('.empty-state'), 'the empty state');
     expect(root.querySelector('.empty-state')?.textContent).toMatch(/baton project register/);
   });
 
-  test('registers a project and opens its board', async () => {
-    const calls = stubApi({
-      'GET /projects': { projects: [] },
-      'POST /projects': { project: { id: 'new-one' }, created: true },
-    });
-    const root = await mount(<Dashboard />);
+  const openForm = async (root: HTMLElement) => {
+    await until(() => button(root, 'New project'), 'the button');
+    button(root, 'New project').click();
     await until(() => root.querySelector('form.register'), 'the form');
+  };
+
+  test('registers a project and opens its board', async () => {
+    const calls = stubApi(
+      routes({
+        'GET /overview': { projects: [], cards: [] },
+        'POST /projects': { project: { id: 'new-one' }, created: true },
+      }),
+    );
+    const root = await mount(<Dashboard />);
+    await openForm(root);
     await type(root.querySelector('form.register input') as HTMLInputElement, 'New one');
     await type(
       root.querySelector('form.register textarea') as HTMLTextAreaElement,
@@ -133,18 +207,20 @@ describe('dashboard', () => {
   });
 
   test("shows the board's refusal when a repo already belongs to another project", async () => {
-    stubApi({
-      'GET /projects': { projects: [] },
-      'POST /projects': new Response(
-        JSON.stringify({
-          code: 'repo_taken',
-          message: 'acme/a already belongs to project "Payments". Remove it there first.',
-        }),
-        { status: 409 },
-      ),
-    });
+    stubApi(
+      routes({
+        'GET /overview': { projects: [], cards: [] },
+        'POST /projects': new Response(
+          JSON.stringify({
+            code: 'repo_taken',
+            message: 'acme/a already belongs to project "Payments". Remove it there first.',
+          }),
+          { status: 409 },
+        ),
+      }),
+    );
     const root = await mount(<Dashboard />);
-    await until(() => root.querySelector('form.register'), 'the form');
+    await openForm(root);
     await type(root.querySelector('form.register input') as HTMLInputElement, 'Second');
     await type(root.querySelector('form.register textarea') as HTMLTextAreaElement, 'acme/a');
     submit(root.querySelector('form.register'));

@@ -77,6 +77,47 @@ The hooks and the skill name the CLI version they were written for (`@andrewchem
 that pin in the reference copies. Copies elsewhere need the same bump when you upgrade the board; set `BATON_CLI` to
 override the package spec in the hooks for a single machine.
 
+## 5. Keeping pull requests and issues current
+
+`baton sync` reads the open pull requests and issues of the repo it runs in (through `gh`, or `GH_TOKEN`/`GITHUB_TOKEN`) and
+gives them to the board. The skill has an agent run it after opening or updating a pull request. To keep the board current
+without an agent, run it from a workflow in each registered repo:
+
+```yaml
+name: baton-sync
+on:
+  pull_request:
+    types: [opened, reopened, closed, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
+  pull_request_review:
+  check_suite:
+    types: [completed]
+  issues:
+    types: [opened, closed, reopened, labeled, unlabeled]
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+concurrency:
+  group: baton-sync
+  cancel-in-progress: true
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # pin to a SHA in your repo
+      - run: npx --yes @andrewchemis/baton-cli@latest sync
+        env:
+          BATON_URL: ${{ vars.BATON_URL }}
+          BATON_TOKEN: ${{ secrets.BATON_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+```
+
+Give the workflow its own agent and token on the Agents page, so the feed says the sync came from CI. A sync is a few API
+calls and one small write; a sync that changes nothing writes no feed entry.
+
 ## What is not guaranteed
 
 The session id the board shows for a claim is `CLAUDE_CODE_SESSION_ID` when the environment has it (cloud sessions set it), then

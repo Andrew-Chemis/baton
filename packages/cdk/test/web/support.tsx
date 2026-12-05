@@ -117,6 +117,8 @@ export const counts = (over: Partial<ProjectCounts> = {}): ProjectCounts => ({
   reopened: 0,
   unread: 0,
   inReview: 0,
+  columns: { backlog: 4, ready: 0, in_progress: 0, in_review: 0, done: 0, blocked: 0 },
+  doneRecent: 0,
   ...over,
 });
 

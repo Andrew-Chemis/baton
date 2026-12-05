@@ -177,14 +177,14 @@ describe('R2 a stalled agent becomes visible without anyone looking', () => {
   });
 
   test.each([['done'], ['paused'], ['blocked'], ['session_ended']])(
-    '2.4 releasing with reason %s clears the claim, appends released and leaves the card in its column',
+    '2.4 releasing with reason %s clears the claim, appends released and leaves the card in its column (Blocked when blocked)',
     async (reason) => {
       const card = await newCard(s.human, { column: 'in_progress' });
       await agent('a1').post(`/cards/${card.id}/claim`, claimBody());
       const out = await agent('a1').post(`/cards/${card.id}/release`, { worktree: '/work/widgets', reason });
       expect(out.status).toBe(200);
       expect(out.body.card.claim).toBeNull();
-      expect(out.body.card.column).toBe('in_progress');
+      expect(out.body.card.column).toBe(reason === 'blocked' ? 'blocked' : 'in_progress');
       expect(out.body.card.lastClaim).toMatchObject({
         agentId: 'a1',
         worktree: '/work/widgets',

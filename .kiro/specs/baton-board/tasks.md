@@ -52,3 +52,6 @@ Status: active
 - [ ] 11. Skill in `claude-plugins`: `SKILL.md`, heartbeat and stop hooks calling the published CLI through `npx` at a pinned version <!-- pattern: advisor -->
 - [ ] 12. Consumer: `apps/baton` in `andrewchemis.dev` on tributary's layout, config, pipeline, asset-path synth test <!-- pattern: advisor -->
 - [ ] 13. Deploy through the `andrewchemis.dev` pipeline, seed the first agent token, run one real claim from a remote session <!-- pattern: solo -->
+- [x] 14. Activity feed: feed keys on events, board events, refusals, `acked`, `/activity` and `/overview`, migration 2, `baton activity` <!-- pattern: solo -->
+- [x] 15. GitHub snapshot: `baton sync`, `/github`, the standing rule, issue priority <!-- pattern: solo -->
+- [x] 16. Web: overview with progress and "needs you", activity, pull requests and issues pages, pull request chips and history-first drawer <!-- pattern: solo -->
