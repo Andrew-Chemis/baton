@@ -1,5 +1,9 @@
 # Changelog
 
+## <small>0.1.8 (2026-12-09)</small>
+
+* chore(deps-dev): Bump the dev-tooling group across 1 directory with 12 updates (#16) ([0b2411d](https://github.com/Andrew-Chemis/baton/commit/0b2411d)), closes [#16](https://github.com/Andrew-Chemis/baton/issues/16)
+
 ## <small>0.1.7 (2026-12-05)</small>
 
 * ci: request a version-bump PR after a release (#14) ([e9b5a06](https://github.com/Andrew-Chemis/baton/commit/e9b5a06)), closes [#14](https://github.com/Andrew-Chemis/baton/issues/14)
