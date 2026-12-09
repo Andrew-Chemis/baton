@@ -123,7 +123,7 @@ function ProjectRow({ project }: { project: ProjectView }) {
       ].filter(Boolean)
     : [];
   return (
-    <li class={`project-row${needsPerson(c) ? ' needs' : ''}`} data-project={project.id}>
+    <li class={`project-row${needsPerson(c) ? ' needs-you' : ''}`} data-project={project.id}>
       <div class="project-line">
         <Link href={`/p/${encodeURIComponent(project.id)}`} class="project-name">
           {project.name}

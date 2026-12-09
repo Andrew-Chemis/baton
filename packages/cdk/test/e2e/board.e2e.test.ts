@@ -36,7 +36,12 @@ describe('a person on the board', () => {
     await expect.poll(() => rows.count()).toBe(4);
     await expect
       .poll(() => page.locator('[data-project="payments-platform"]').getAttribute('class'))
-      .toContain('needs');
+      .toContain('needs-you');
+    // The flag must not drop the row's padding: a bare `needs` class collided with the needs list's `padding: 0`.
+    const padding = await page
+      .locator('[data-project="payments-platform"]')
+      .evaluate((el) => getComputedStyle(el).paddingTop);
+    expect(padding).not.toBe('0px');
   });
 
   test('a project board shows each column and the stale, unread and reopened cards', async () => {
