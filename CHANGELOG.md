@@ -1,5 +1,9 @@
 # Changelog
 
+## <small>0.1.9 (2026-12-09)</small>
+
+* fix(web): keep the padding on a project row that needs a person (#17) ([a9b7288](https://github.com/Andrew-Chemis/baton/commit/a9b7288)), closes [#17](https://github.com/Andrew-Chemis/baton/issues/17)
+
 ## <small>0.1.8 (2026-12-09)</small>
 
 * chore(deps-dev): Bump the dev-tooling group across 1 directory with 12 updates (#16) ([0b2411d](https://github.com/Andrew-Chemis/baton/commit/0b2411d)), closes [#16](https://github.com/Andrew-Chemis/baton/issues/16)
