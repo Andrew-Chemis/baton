@@ -14,8 +14,8 @@
 // - CLAUDE_FULL_OUTPUT=1 in the environment disables it, and any error inside
 //   the hook exits 0 with no output, which allows the read.
 //
-// Copies live in several repos; cdk-constructs holds the canonical one. Change
-// it there and copy it out, so every copy stays identical.
+// Copies live in several repos. The canonical one is shared-hooks/ in
+// Andrew-Chemis/claude-plugins: change it there and run sync-shared-hooks.mjs.
 
 import { appendFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
