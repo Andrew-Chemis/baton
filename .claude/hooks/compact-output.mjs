@@ -26,8 +26,8 @@
 // Opt out for one command by prefixing it with CLAUDE_FULL_OUTPUT=1, or for a
 // whole session by exporting CLAUDE_FULL_OUTPUT=1 before starting Claude Code.
 //
-// Copies live in several repos; cdk-constructs holds the canonical one. Change
-// it there and copy it out, so every copy stays identical.
+// Copies live in several repos. The canonical one is shared-hooks/ in
+// Andrew-Chemis/claude-plugins: change it there and run sync-shared-hooks.mjs.
 
 import {
   appendFileSync,
